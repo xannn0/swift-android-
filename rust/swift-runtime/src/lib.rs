@@ -8,5 +8,5 @@ pub mod discover;
 pub mod flags;
 pub mod install;
 
-pub use catalog::{Catalog, RuntimeEntry};
+pub use catalog::{Catalog, Part, RuntimeEntry};
 pub use discover::{discover, InstalledRuntime};

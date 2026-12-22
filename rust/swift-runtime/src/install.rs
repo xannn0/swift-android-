@@ -90,9 +90,25 @@ fn find_root(staging: &Path) -> Result<PathBuf> {
     Err(other("archive is not a Java runtime (no `release` file)"))
 }
 
-/// Extract a `.tar.xz` runtime into `<runtimes_dir>/<id>`, replacing any previous install.
-/// Nothing is visible under the final name until the whole runtime has extracted and validated.
+/// Single-archive convenience wrapper around [`install_from_archives`].
 pub fn install_from_archive(archive: &Path, runtimes_dir: &Path, id: &str, limits: Limits) -> Result<InstalledRuntime> {
+    install_from_archives(&[archive], runtimes_dir, id, limits)
+}
+
+/// Android's bundled FreeType is shipped as `libfreetype.so.6`; the JDK loads `libfreetype.so`.
+fn post_prepare(root: &Path) -> Result<()> {
+    for dir in [root.join("lib"), root.join("jre/lib")] {
+        let (from, to) = (dir.join("libfreetype.so.6"), dir.join("libfreetype.so"));
+        if from.is_file() && !to.exists() { fs::rename(&from, &to).map_err(|e| Error::io(&from, e))?; }
+    }
+    Ok(())
+}
+
+/// Overlay one or more `.tar.xz` parts (later parts override earlier ones) into
+/// `<runtimes_dir>/<id>`, replacing any previous install.
+/// Nothing is visible under the final name until the whole runtime has extracted and validated.
+pub fn install_from_archives(archives: &[&Path], runtimes_dir: &Path, id: &str, limits: Limits) -> Result<InstalledRuntime> {
+    if archives.is_empty() { return Err(other("no archives to install")); }
     safe_rel(id)?; // id must be a plain name
     if id.contains(['/', '\\']) || id.starts_with('.') { return Err(other(format!("invalid runtime id {id:?}"))); }
     fs::create_dir_all(runtimes_dir).map_err(|e| Error::io(runtimes_dir, e))?;
@@ -102,8 +118,9 @@ pub fn install_from_archive(archive: &Path, runtimes_dir: &Path, id: &str, limit
     fs::create_dir_all(&staging).map_err(|e| Error::io(&staging, e))?;
 
     let result = (|| -> Result<()> {
-        extract_tar_xz(archive, &staging, limits)?;
+        for archive in archives { extract_tar_xz(archive, &staging, limits)?; }
         let root = find_root(&staging)?;
+        post_prepare(&root)?;
         read_release_major(&root).ok_or_else(|| other("runtime `release` file has no readable JAVA_VERSION"))?;
         find_libjvm(&root).ok_or_else(|| other("runtime has no libjvm.so"))?;
         let old = runtimes_dir.join(format!("{id}.old"));
@@ -118,15 +135,20 @@ pub fn install_from_archive(archive: &Path, runtimes_dir: &Path, id: &str, limit
     discover(runtimes_dir).into_iter().find(|r| r.id == id).ok_or_else(|| other("installed runtime was not usable"))
 }
 
-/// Download a catalog entry (SHA-256 verified), then install it.
+/// Download every part of a catalog entry (SHA-256 verified), then install them overlaid in order.
 pub fn install_entry(entry: &RuntimeEntry, runtimes_dir: &Path, opts: &Options) -> Result<InstalledRuntime> {
     entry.validate()?;
     fs::create_dir_all(runtimes_dir).map_err(|e| Error::io(runtimes_dir, e))?;
-    let archive = runtimes_dir.join(format!("{}.download", entry.id));
-    download(&entry.url, &archive, &Checksum::Sha256(entry.sha256.clone()), opts)?;
-    let r = install_from_archive(&archive, runtimes_dir, &entry.id, Limits::default());
-    let _ = fs::remove_file(&archive);
-    r
+    let files: Vec<PathBuf> = (0..entry.parts.len()).map(|i| runtimes_dir.join(format!("{}.part{i}.download", entry.id))).collect();
+    let result = (|| {
+        for (part, file) in entry.parts.iter().zip(&files) {
+            download(&part.url, file, &Checksum::Sha256(part.sha256.clone()), opts)?;
+        }
+        let refs: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+        install_from_archives(&refs, runtimes_dir, &entry.id, Limits::default())
+    })();
+    for f in &files { let _ = fs::remove_file(f); }
+    result
 }
 
 #[cfg(test)]
@@ -184,6 +206,27 @@ mod tests {
         assert_eq!(fs::read_dir(&rt).unwrap().count(), 1);
     }
     #[test]
+    fn overlays_universal_and_bin_parts_like_a_real_split_runtime() {
+        let t = tempfile::tempdir().unwrap(); let rt = t.path().join("rt");
+        // universal: shared data (no libjvm, no release); bin: native libs + release
+        let uni = Ar::new().file("lib/modules", &vec![7u8; 4096], 0o644).file("conf/security/java.security", b"x", 0o644).write(t.path(), "universal.tar.xz");
+        let bin = Ar::new().file("release", b"JAVA_VERSION=\"21.0.13.1\"\n", 0o644).file("lib/server/libjvm.so", b"\x7fELF", 0o755).file("lib/libfreetype.so.6", b"ft", 0o644).write(t.path(), "bin.tar.xz");
+        // either part alone is not a runtime
+        assert!(install_from_archive(&uni, &rt, "solo", Limits::default()).is_err());
+        let r = install_from_archives(&[&uni, &bin], &rt, "jre21", Limits::default()).unwrap();
+        assert_eq!(r.java_major, 21);
+        assert!(rt.join("jre21/lib/modules").is_file());
+        assert!(rt.join("jre21/lib/libfreetype.so").is_file() && !rt.join("jre21/lib/libfreetype.so.6").exists());
+    }
+    #[test]
+    fn later_parts_override_earlier_ones() {
+        let t = tempfile::tempdir().unwrap(); let rt = t.path().join("rt");
+        let a = Ar::new().jre("lib/server").file("conf/x", b"old", 0o644).write(t.path(), "a.tar.xz");
+        let b = Ar::new().file("conf/x", b"new", 0o644).write(t.path(), "b.tar.xz");
+        install_from_archives(&[&a, &b], &rt, "j", Limits::default()).unwrap();
+        assert_eq!(fs::read(rt.join("j/conf/x")).unwrap(), b"new");
+    }
+    #[test]
     fn rejects_path_traversal() {
         let t = tempfile::tempdir().unwrap(); let rt = t.path().join("rt");
         let a = Ar::new().jre("lib/server").raw_file("../../evil.txt", b"x").write(t.path(), "e.tar.xz");
@@ -235,5 +278,20 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let a = Ar::new().jre("lib/server").write(t.path(), "a.tar.xz");
         for id in ["../x", "a/b", ".hidden", ""] { assert!(run(a.clone(), &t.path().join("rt"), id).is_err(), "{id}"); }
+    }
+
+    /// Real-archive check, skipped unless pointed at downloaded parts:
+    /// `SWIFT_REAL_JRE_PARTS="universal.tar.xz:bin-arm64.tar.xz" cargo test -p swift-runtime -- --ignored real_runtime`
+    #[test]
+    #[ignore]
+    fn real_runtime() {
+        let parts = std::env::var("SWIFT_REAL_JRE_PARTS").expect("set SWIFT_REAL_JRE_PARTS");
+        let paths: Vec<PathBuf> = parts.split(':').map(PathBuf::from).collect();
+        let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        let t = tempfile::tempdir().unwrap();
+        let r = install_from_archives(&refs, t.path(), "real", Limits::default()).unwrap();
+        eprintln!("installed: major={} libjvm={}", r.java_major, r.libjvm.display());
+        assert!(r.path.join("lib/modules").is_file());
+        assert!(r.libjvm.is_file());
     }
 }
