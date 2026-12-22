@@ -50,13 +50,16 @@ fun PerformanceScreen(prefs: Prefs) {
             is NativeBridge.Result.Err -> SwiftCard(Modifier.fillMaxWidth(), title = "PERFORMANCE ENGINE UNAVAILABLE") {
                 Text(result.message, color = SwiftColors.Error, fontSize = 14.sp)
             }
-            is NativeBridge.Result.Ok -> Report(probe, result.value)
+            is NativeBridge.Result.Ok -> {
+                val majors = remember(refresh) { NativeBridge.installedJavaMajors(java.io.File(ctx.filesDir, "runtimes").path) }
+                Report(probe, result.value, majors)
+            }
         }
     }
 }
 
 @Composable
-private fun Report(d: JSONObject, r: JSONObject) {
+private fun Report(d: JSONObject, r: JSONObject, javaMajors: List<Int>) {
     val heap = r.getJSONObject("heap")
     val warnings = heap.getJSONArray("warnings")
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -83,7 +86,7 @@ private fun Report(d: JSONObject, r: JSONObject) {
                 for (i in 0 until warnings.length()) Text(warningText(warnings.getString(i)), color = SwiftColors.Warning, fontSize = 13.sp)
             }
             SwiftCard(Modifier.fillMaxWidth(), title = "RUNTIME") {
-                KeyValue("Java runtime", "None installed")
+                KeyValue("Java runtime", if (javaMajors.isEmpty()) "None installed" else javaMajors.joinToString { "Java $it" })
                 KeyValue("Rendering backend", "None yet")
                 KeyValue("Optimisation", "Heap sizing only", SwiftColors.TextSecondary)
                 val dropped = r.getJSONArray("dropped_jvm_args").length()

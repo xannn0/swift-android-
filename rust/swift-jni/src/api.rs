@@ -54,9 +54,20 @@ pub fn list_releases(manifest_json: &str) -> String {
     }
 }
 
+/// Runtimes directory -> `{ok: [{id, java_major}]}` (only complete, usable runtimes).
+pub fn list_runtimes(runtimes_dir: &str) -> String {
+    let list: Vec<Value> = swift_runtime::discover(std::path::Path::new(runtimes_dir))
+        .into_iter().map(|r| json!({ "id": r.id, "java_major": r.java_major })).collect();
+    ok(Value::Array(list))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn runtimes_listing_handles_missing_dir() {
+        assert_eq!(parse(&list_runtimes("/nonexistent/swift"))["ok"].as_array().unwrap().len(), 0);
+    }
     fn parse(s: &str) -> Value { serde_json::from_str(s).unwrap() }
 
     #[test]

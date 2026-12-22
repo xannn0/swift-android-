@@ -1,0 +1,17 @@
+[package]
+name = "swift-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swift-core = { path = "../swift-core" }
+swift-downloader = { path = "../swift-downloader" }
+swift-minecraft = { path = "../swift-minecraft" }
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+xz2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

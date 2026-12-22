@@ -22,6 +22,7 @@ object NativeBridge {
 
     private external fun nativeVersion(): String
     private external fun nativePerformanceReport(request: String): String
+    private external fun nativeListRuntimes(dir: String): String
 
     fun version(): String? = if (isAvailable) nativeVersion() else null
 
@@ -38,5 +39,14 @@ object NativeBridge {
         } catch (e: Exception) {
             Result.Err(e.message ?: "bridge error")
         }
+    }
+
+    /** Installed Java majors (e.g. [17, 21]) under [runtimesDir]. Empty on any failure. */
+    fun installedJavaMajors(runtimesDir: String): List<Int> {
+        if (!isAvailable) return emptyList()
+        return try {
+            val arr = JSONObject(nativeListRuntimes(runtimesDir)).optJSONArray("ok") ?: return emptyList()
+            (0 until arr.length()).map { arr.getJSONObject(it).getInt("java_major") }.distinct().sorted()
+        } catch (e: Exception) { emptyList() }
     }
 }

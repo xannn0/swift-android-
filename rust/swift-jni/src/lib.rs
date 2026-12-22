@@ -44,3 +44,8 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeRequiredJava(mu
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListReleases(mut env: JNIEnv, _c: JClass, manifest_json: JString) -> jstring {
     guarded(&mut env, |e| Ok(api::list_releases(&arg(e, &manifest_json)?)))
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListRuntimes(mut env: JNIEnv, _c: JClass, dir: JString) -> jstring {
+    guarded(&mut env, |e| Ok(api::list_runtimes(&arg(e, &dir)?)))
+}

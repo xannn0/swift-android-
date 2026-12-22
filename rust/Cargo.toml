@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["swift-core", "swift-performance", "swift-minecraft", "swift-downloader", "swift-jni"]
+members = ["swift-core", "swift-performance", "swift-minecraft", "swift-downloader", "swift-jni", "swift-runtime"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,8 @@ hex = "0.4"
 ureq = { version = "2", default-features = false, features = ["rustls"] }
 jni = "0.21"
 tempfile = "3"
+tar = "0.4"
+xz2 = { version = "0.1", features = ["static"] }
 
 [profile.release]
 opt-level = "s"
