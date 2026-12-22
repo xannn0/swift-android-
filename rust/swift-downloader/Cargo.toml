@@ -1,0 +1,15 @@
+[package]
+name = "swift-downloader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swift-core = { path = "../swift-core" }
+ureq.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

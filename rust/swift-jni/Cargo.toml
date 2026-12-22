@@ -1,0 +1,18 @@
+[package]
+name = "swift-jni"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "swift_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+swift-core = { path = "../swift-core" }
+swift-performance = { path = "../swift-performance" }
+swift-minecraft = { path = "../swift-minecraft" }
+swift-downloader = { path = "../swift-downloader" }
+serde.workspace = true
+serde_json.workspace = true
+jni.workspace = true
