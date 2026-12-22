@@ -54,6 +54,45 @@ pub fn list_releases(manifest_json: &str) -> String {
     }
 }
 
+const CATALOG_JSON: &str = include_str!("../../../catalog/runtimes.json");
+
+/// Progress of the (single) running runtime install, readable from any thread.
+pub mod install_state {
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    pub static RUNNING: AtomicBool = AtomicBool::new(false);
+    pub static CANCEL: AtomicBool = AtomicBool::new(false);
+    pub static DOWNLOADED: AtomicU64 = AtomicU64::new(0);
+    pub static TOTAL: AtomicU64 = AtomicU64::new(0);
+    pub static BPS: AtomicU64 = AtomicU64::new(0);
+}
+
+/// Blocking: download + install the catalog runtime for `java_major`/`arch`. Call from a background thread.
+/// -> `{ok: {id, java_major}}` or `{error}`. Only one install runs at a time.
+pub fn install_runtime(java_major: u32, arch: &str, runtimes_dir: &str) -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    if RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_err() { return err("an install is already running"); }
+    CANCEL.store(false, SeqCst); DOWNLOADED.store(0, SeqCst); TOTAL.store(0, SeqCst); BPS.store(0, SeqCst);
+    let out = (|| {
+        let catalog = swift_runtime::Catalog::parse(CATALOG_JSON).map_err(|e| e.to_string())?;
+        let entry = catalog.entry_for(java_major, arch).ok_or_else(|| format!("no Java {java_major} runtime for {arch} in the catalog"))?;
+        let cb = |p: swift_runtime::install::InstallProgress| {
+            DOWNLOADED.store(p.downloaded, SeqCst); TOTAL.store(p.total, SeqCst); BPS.store(p.bytes_per_sec as u64, SeqCst);
+        };
+        swift_runtime::install::install_entry(entry, std::path::Path::new(runtimes_dir), Some(&CANCEL), Some(&cb)).map_err(|e| e.to_string())
+    })();
+    RUNNING.store(false, SeqCst);
+    match out { Ok(r) => ok(json!({ "id": r.id, "java_major": r.java_major })), Err(e) => err(e) }
+}
+
+pub fn install_progress() -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    ok(json!({ "running": RUNNING.load(SeqCst), "downloaded": DOWNLOADED.load(SeqCst), "total": TOTAL.load(SeqCst), "bytes_per_sec": BPS.load(SeqCst) }))
+}
+
+pub fn cancel_install() -> String { install_state::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst); ok(json!(true)) }
+
 /// Runtimes directory -> `{ok: [{id, java_major}]}` (only complete, usable runtimes).
 pub fn list_runtimes(runtimes_dir: &str) -> String {
     let list: Vec<Value> = swift_runtime::discover(std::path::Path::new(runtimes_dir))
@@ -64,6 +103,12 @@ pub fn list_runtimes(runtimes_dir: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn install_without_catalog_entry_reports_error() {
+        let v = parse(&install_runtime(7, "arm64-v8a", "/nonexistent/swift-rt"));
+        assert!(v["error"].as_str().unwrap().contains("no Java 7"));
+        assert_eq!(parse(&install_progress())["ok"]["running"], false); // guard released after failure
+    }
     #[test]
     fn runtimes_listing_handles_missing_dir() {
         assert_eq!(parse(&list_runtimes("/nonexistent/swift"))["ok"].as_array().unwrap().len(), 0);

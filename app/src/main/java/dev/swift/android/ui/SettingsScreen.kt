@@ -12,8 +12,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Build
+import androidx.compose.material3.Text as M3Text
+import kotlinx.coroutines.delay
 import dev.swift.android.DeviceProbe
+import dev.swift.android.NativeBridge
 import dev.swift.android.Prefs
+import java.io.File
 
 private enum class Category(val label: String) { General("General"), Java("Java"), Video("Video"), Experimental("Experimental") }
 
@@ -79,5 +84,52 @@ private fun JavaSettings(prefs: Prefs) {
             Text("Too high a value is allowed but flagged on the Performance screen.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
         }
     }
-    Pending("Java runtime selection and custom JVM arguments arrive with the Java runtime manager (phase 4).")
+    JavaRuntimeCard()
+    Pending("Custom JVM arguments and runtime selection per version arrive with the launch engine (phase 5).")
+}
+
+private enum class InstallState { Idle, Installing, Failed }
+
+/** Installs Java 21 (the only runtime in the catalog so far) and shows what is installed. */
+@Composable
+private fun JavaRuntimeCard() {
+    val ctx = LocalContext.current
+    val dir = remember { File(ctx.filesDir, "runtimes").path }
+    var installed by remember { mutableStateOf(NativeBridge.installedJavaMajors(dir)) }
+    var state by remember { mutableStateOf(InstallState.Idle) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<NativeBridge.InstallProgress?>(null) }
+    val supported = remember { Build.SUPPORTED_ABIS.contains("arm64-v8a") }
+
+    LaunchedEffect(state) {
+        while (state == InstallState.Installing) { progress = NativeBridge.installProgress(); delay(250) }
+    }
+
+    SwiftCard(Modifier.fillMaxWidth(), title = "JAVA RUNTIME") {
+        KeyValue("Installed", if (installed.isEmpty()) "None" else installed.joinToString { "Java $it" })
+        when {
+            !NativeBridge.isAvailable -> M3Text("Native core not loaded: ${NativeBridge.loadError ?: "unknown"}", color = SwiftColors.Error, fontSize = 13.sp)
+            !supported -> M3Text("This device is not arm64-v8a, so no runtime is available.", color = SwiftColors.Warning, fontSize = 13.sp)
+            state == InstallState.Installing -> {
+                val p = progress
+                val pct = if (p != null && p.total > 0) (p.downloaded * 100 / p.total).toInt() else 0
+                KeyValue("Downloading", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB  ${(p?.bytesPerSec ?: 0) / 1000} KB/s")
+                Chip("Cancel", false) { NativeBridge.cancelInstall() }
+            }
+            21 in installed -> M3Text("Java 21 is installed. It runs Minecraft 1.20.5 and newer.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+            else -> {
+                M3Text("Java 21 runs Minecraft 1.20.5 and newer. About 24 MB download, checked against a pinned SHA-256.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+                Chip("Install Java 21", false) {
+                    state = InstallState.Installing; error = null; progress = null
+                    Thread {
+                        val err = NativeBridge.installRuntime(21, dir)
+                        installed = NativeBridge.installedJavaMajors(dir)
+                        error = if (err == "cancelled") null else err
+                        state = if (err == null || err == "cancelled") InstallState.Idle else InstallState.Failed
+                    }.start()
+                }
+            }
+        }
+        if (state == InstallState.Failed && error != null) M3Text("Install failed: $error", color = SwiftColors.Error, fontSize = 13.sp)
+    }
 }

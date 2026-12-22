@@ -49,3 +49,18 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListReleases(mu
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListRuntimes(mut env: JNIEnv, _c: JClass, dir: JString) -> jstring {
     guarded(&mut env, |e| Ok(api::list_runtimes(&arg(e, &dir)?)))
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallRuntime(mut env: JNIEnv, _c: JClass, major: jni::sys::jint, arch: JString, dir: JString) -> jstring {
+    guarded(&mut env, |e| { let (a, d) = (arg(e, &arch)?, arg(e, &dir)?); Ok(api::install_runtime(major.max(0) as u32, &a, &d)) })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallProgress(mut env: JNIEnv, _c: JClass) -> jstring {
+    guarded(&mut env, |_| Ok(api::install_progress()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeCancelInstall(mut env: JNIEnv, _c: JClass) -> jstring {
+    guarded(&mut env, |_| Ok(api::cancel_install()))
+}

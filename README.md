@@ -13,7 +13,7 @@ Licence: GPL-3.0-or-later (see `docs/ARCHITECTURE.md` for third-party licence no
 | Rust: manifest, rules, Java selection, download plan | Done, 12 tests |
 | Rust: JNI bridge | Host-tested logic (5 tests). The JNI glue itself is **not yet run on a device** |
 | Android cross-compile | CI job written, **not yet run** |
-| Rust: Java runtime manager (catalog, safe .tar.xz install, discovery, flag parsing) | Done, 16 tests incl. traversal/symlink/size attacks. **Catalog is empty: no runtime source chosen yet** |
+| Rust: Java runtime manager (catalog, safe .tar.xz install, discovery, flag parsing) | Done, 24 tests incl. real-archive check, traversal/symlink/size attacks. Catalog has Java 21 arm64 (Zalith's build, commit-pinned, SHA-256 verified). Install button in Settings > Java (CI-compiled, not yet run on a device) |
 | Kotlin/Compose UI | Written: landscape shell, Home, Performance (live data from Rust), Settings (Java profile + heap). Syntax-checked only; **never compiled or run** (no Android SDK in the authoring environment). CI workflow `android.yml` builds it |
 | Rendering, game launch, Microsoft login | Not started. **Minecraft cannot be launched yet** |
 

@@ -1,13 +1,10 @@
 # Runtime catalog
 
-`runtimes.json` lists the Android arm64 Java runtimes Swift Android may download. It is **empty on purpose**:
-runtimes are native code, so each entry must pin an HTTPS URL, the SHA-256 of the archive, and its provenance and licence.
-Which source to trust (own CI build, a third-party build, ...) is a project decision, see docs/ARCHITECTURE.md.
+`runtimes.json` lists the Android arm64 Java runtimes Swift Android may download. Runtimes are native code, so each entry pins
+HTTPS URLs and the SHA-256 of every archive, and records provenance and licence. Nothing unpinned is ever installed.
 
-Entry format:
-```json
-{ "id": "jre17-arm64-20260101", "java_major": 17, "arch": "arm64-v8a",
-  "url": "https://.../jre17.tar.xz", "sha256": "<64 hex>", "size": 38065004,
-  "source": "who built it, from which commit, under which licence" }
-```
-Archives must be `.tar.xz` with a `release` file and `libjvm.so`; extraction rejects `..`, absolute paths, escaping symlinks and hard links.
+Current entry: Java 21 (21.0.13.1), downloaded from Zalith Launcher 2's repository at a fixed commit (not copied into this repo).
+If that repo or commit ever disappears the download fails cleanly; switch the URLs to a mirror or our own release assets and keep the same hashes.
+
+A runtime is an ordered list of `parts` overlaid into one folder: `universal` (shared `lib/modules`, `conf`, `legal`) then `bin-arm64` (native libraries + `release`).
+Extraction rejects `..`, absolute paths, escaping symlinks and hard links, and caps total size.

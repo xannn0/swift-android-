@@ -23,6 +23,9 @@ object NativeBridge {
     private external fun nativeVersion(): String
     private external fun nativePerformanceReport(request: String): String
     private external fun nativeListRuntimes(dir: String): String
+    private external fun nativeInstallRuntime(major: Int, arch: String, dir: String): String
+    private external fun nativeInstallProgress(): String
+    private external fun nativeCancelInstall(): String
 
     fun version(): String? = if (isAvailable) nativeVersion() else null
 
@@ -49,4 +52,25 @@ object NativeBridge {
             (0 until arr.length()).map { arr.getJSONObject(it).getInt("java_major") }.distinct().sorted()
         } catch (e: Exception) { emptyList() }
     }
+
+    /** Blocking download + install of the catalog runtime. Call from a background thread. Returns null on success, else an error message. */
+    fun installRuntime(major: Int, runtimesDir: String): String? {
+        if (!isAvailable) return "Native core not loaded: ${loadError ?: "unknown"}"
+        return try {
+            val out = JSONObject(nativeInstallRuntime(major, "arm64-v8a", runtimesDir))
+            if (out.has("ok")) null else out.optString("error", "install failed")
+        } catch (e: Exception) { e.message ?: "install failed" }
+    }
+
+    data class InstallProgress(val running: Boolean, val downloaded: Long, val total: Long, val bytesPerSec: Long)
+
+    fun installProgress(): InstallProgress? {
+        if (!isAvailable) return null
+        return try {
+            val o = JSONObject(nativeInstallProgress()).getJSONObject("ok")
+            InstallProgress(o.getBoolean("running"), o.getLong("downloaded"), o.getLong("total"), o.getLong("bytes_per_sec"))
+        } catch (e: Exception) { null }
+    }
+
+    fun cancelInstall() { if (isAvailable) runCatching { nativeCancelInstall() } }
 }

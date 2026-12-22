@@ -1,1 +1,22 @@
-{ "runtimes": [] }
+{
+  "runtimes": [
+    {
+      "id": "jre21-arm64-21.0.13.1",
+      "java_major": 21,
+      "arch": "arm64-v8a",
+      "parts": [
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-21/universal.tar.xz",
+          "sha256": "7ceefa93f4db3bd3b7019e60cd8bffa8e0a91eef1dedd317d8032682bdbbc1dd",
+          "size": 19122240
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-21/bin-arm64.tar.xz",
+          "sha256": "e303d71affaa3d6fa215588f75928534c5358a2cf3f201143991d06b95cd4d5b",
+          "size": 4804640
+        }
+      ],
+      "source": "OpenJDK 21.0.13.1 (GPLv2 + Assembly Exception), CI build with no named builder (release: IMPLEMENTOR N/A, SOURCE git 7a7090bd432d). Fetched from Zalith Launcher 2 at commit 8b4ce4466a73; archives are pinned by SHA-256. Licence texts are inside the archive under legal/."
+    }
+  ]
+}

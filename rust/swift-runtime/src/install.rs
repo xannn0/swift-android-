@@ -135,20 +135,49 @@ pub fn install_from_archives(archives: &[&Path], runtimes_dir: &Path, id: &str, 
     discover(runtimes_dir).into_iter().find(|r| r.id == id).ok_or_else(|| other("installed runtime was not usable"))
 }
 
-/// Download every part of a catalog entry (SHA-256 verified), then install them overlaid in order.
-pub fn install_entry(entry: &RuntimeEntry, runtimes_dir: &Path, opts: &Options) -> Result<InstalledRuntime> {
-    entry.validate()?;
+/// Progress for a whole runtime install (all parts together).
+#[derive(Clone, Copy, Debug)]
+pub struct InstallProgress { pub downloaded: u64, pub total: u64, pub bytes_per_sec: f64 }
+
+/// Download every part (SHA-256 verified) and overlay them in order. Does not require HTTPS so tests
+/// can use a local server; [`install_entry`] is the public path and validates the catalog entry first.
+pub fn install_parts(
+    id: &str,
+    parts: &[crate::catalog::Part],
+    runtimes_dir: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&dyn Fn(InstallProgress)>,
+) -> Result<InstalledRuntime> {
     fs::create_dir_all(runtimes_dir).map_err(|e| Error::io(runtimes_dir, e))?;
-    let files: Vec<PathBuf> = (0..entry.parts.len()).map(|i| runtimes_dir.join(format!("{}.part{i}.download", entry.id))).collect();
+    let total: u64 = parts.iter().map(|p| p.size).sum();
+    let files: Vec<PathBuf> = (0..parts.len()).map(|i| runtimes_dir.join(format!("{id}.part{i}.download"))).collect();
     let result = (|| {
-        for (part, file) in entry.parts.iter().zip(&files) {
-            download(&part.url, file, &Checksum::Sha256(part.sha256.clone()), opts)?;
+        let mut done_before = 0u64;
+        for (part, file) in parts.iter().zip(&files) {
+            let base = done_before;
+            let cb = |p: swift_downloader::Progress| {
+                if let Some(f) = on_progress { f(InstallProgress { downloaded: base + p.downloaded, total, bytes_per_sec: p.bytes_per_sec }); }
+            };
+            let opts = Options { cancel, on_progress: Some(&cb), ..Options::default() };
+            download(&part.url, file, &Checksum::Sha256(part.sha256.clone()), &opts)?;
+            done_before += part.size;
         }
         let refs: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-        install_from_archives(&refs, runtimes_dir, &entry.id, Limits::default())
+        install_from_archives(&refs, runtimes_dir, id, Limits::default())
     })();
     for f in &files { let _ = fs::remove_file(f); }
     result
+}
+
+/// Install a catalog entry (validated: HTTPS only, pinned digests).
+pub fn install_entry(
+    entry: &RuntimeEntry,
+    runtimes_dir: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&dyn Fn(InstallProgress)>,
+) -> Result<InstalledRuntime> {
+    entry.validate()?;
+    install_parts(&entry.id, &entry.parts, runtimes_dir, cancel, on_progress)
 }
 
 #[cfg(test)]
@@ -293,5 +322,79 @@ mod tests {
         eprintln!("installed: major={} libjvm={}", r.java_major, r.libjvm.display());
         assert!(r.path.join("lib/modules").is_file());
         assert!(r.libjvm.is_file());
+    }
+
+    // ---- end-to-end: download two parts from a local server, verify, overlay, install ----
+    use std::io::{BufRead, Write as _};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    fn serve(files: Vec<(String, Vec<u8>)>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || for s in l.incoming().flatten() {
+            let files = files.clone();
+            std::thread::spawn(move || {
+                let mut r = io::BufReader::new(s.try_clone().unwrap()); let mut s = s;
+                let mut first = String::new(); r.read_line(&mut first).unwrap();
+                let path = first.split_whitespace().nth(1).unwrap_or("/").to_string();
+                loop { let mut h = String::new(); if r.read_line(&mut h).unwrap_or(0) == 0 || h == "\r\n" { break; } }
+                match files.iter().find(|(p, _)| *p == path) {
+                    Some((_, b)) => { let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len()); let _ = s.write_all(b); }
+                    None => { let _ = write!(s, "HTTP/1.1 404 NF\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); }
+                }
+            });
+        });
+        base
+    }
+    fn sha(b: &[u8]) -> String { use sha2::{Digest, Sha256}; hex::encode(Sha256::digest(b)) }
+    fn part(url: String, b: &[u8]) -> crate::catalog::Part { crate::catalog::Part { url, sha256: sha(b), size: b.len() as u64 } }
+    fn read(p: PathBuf) -> Vec<u8> { fs::read(p).unwrap() }
+
+    #[test]
+    fn downloads_verifies_and_installs_two_parts() {
+        let t = tempfile::tempdir().unwrap();
+        let uni = read(Ar::new().file("lib/modules", &vec![1u8; 20_000], 0o644).write(t.path(), "u.tar.xz"));
+        let bin = read(Ar::new().file("release", b"JAVA_VERSION=\"21.0.13.1\"", 0o644).file("lib/server/libjvm.so", b"\x7fELF", 0o755).write(t.path(), "b.tar.xz"));
+        let base = serve(vec![("/u".into(), uni.clone()), ("/b".into(), bin.clone())]);
+        let parts = [part(format!("{base}/u"), &uni), part(format!("{base}/b"), &bin)];
+        let rt = t.path().join("rt");
+        let last = std::cell::Cell::new(0u64);
+        let cb = |p: InstallProgress| { assert!(p.downloaded <= p.total); last.set(p.downloaded); };
+        let r = install_parts("jre21", &parts, &rt, None, Some(&cb)).unwrap();
+        assert_eq!(r.java_major, 21);
+        assert_eq!(last.get(), (uni.len() + bin.len()) as u64);
+        assert!(rt.join("jre21/lib/modules").is_file());
+        assert!(fs::read_dir(&rt).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("download")), "temp downloads cleaned");
+    }
+    #[test]
+    fn tampered_part_is_refused_and_nothing_installed() {
+        let t = tempfile::tempdir().unwrap();
+        let uni = read(Ar::new().file("lib/modules", b"x", 0o644).write(t.path(), "u.tar.xz"));
+        let bin = read(Ar::new().file("release", b"JAVA_VERSION=\"21\"", 0o644).file("lib/server/libjvm.so", b"x", 0o644).write(t.path(), "b.tar.xz"));
+        let mut evil = bin.clone(); let n = evil.len() / 2; evil[n] ^= 0xFF;
+        let base = serve(vec![("/u".into(), uni.clone()), ("/b".into(), evil)]);
+        let parts = [part(format!("{base}/u"), &uni), part(format!("{base}/b"), &bin)]; // digest of the genuine file
+        let rt = t.path().join("rt");
+        let e = install_parts("j", &parts, &rt, None, None).unwrap_err();
+        assert!(matches!(e, Error::Checksum { .. }), "{e:?}");
+        assert!(discover(&rt).is_empty());
+        assert!(fs::read_dir(&rt).unwrap().count() == 0);
+    }
+    #[test]
+    fn cancel_stops_install() {
+        let t = tempfile::tempdir().unwrap();
+        let uni = read(Ar::new().file("lib/modules", b"x", 0o644).write(t.path(), "u.tar.xz"));
+        let base = serve(vec![("/u".into(), uni.clone())]);
+        let flag = AtomicBool::new(true);
+        let e = install_parts("j", &[part(format!("{base}/u"), &uni)], &t.path().join("rt"), Some(&flag), None).unwrap_err();
+        assert!(matches!(e, Error::Cancelled));
+        flag.store(false, Ordering::Relaxed);
+    }
+    #[test]
+    fn install_entry_refuses_plain_http() {
+        let t = tempfile::tempdir().unwrap();
+        let e = RuntimeEntry { id: "j".into(), java_major: 21, arch: "arm64-v8a".into(), parts: vec![part("http://x/u".into(), b"x")], source: String::new() };
+        assert!(install_entry(&e, t.path(), None, None).is_err());
     }
 }

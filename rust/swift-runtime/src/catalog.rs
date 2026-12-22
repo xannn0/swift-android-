@@ -78,4 +78,12 @@ mod tests {
         assert!(Catalog::parse(&entry("").replace("\"java_major\":17", "\"java_major\":0")).is_err());
         assert!(Catalog::parse(&entry("").replace(r#""parts":["#, r#""parts":[],"x":["#)).is_err());
     }
+
+    #[test]
+    fn shipped_catalog_is_valid_and_has_java_21_arm64() {
+        let c = Catalog::parse(include_str!("../../../catalog/runtimes.json")).unwrap();
+        let e = c.entry_for(21, "arm64-v8a").expect("java 21 arm64 entry");
+        assert_eq!(e.parts.len(), 2);
+        assert!(e.parts[0].url.contains("8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f"), "URLs must be commit-pinned, not a branch");
+    }
 }
