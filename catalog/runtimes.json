@@ -1,6 +1,24 @@
 {
   "runtimes": [
     {
+      "id": "jre17-arm64-17.0.21.1",
+      "java_major": 17,
+      "arch": "arm64-v8a",
+      "parts": [
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-17/universal.tar.xz",
+          "sha256": "8c82167918ee78e84ea9903245fc7bf3dbd340404b9e0c0fad9a2644666912a5",
+          "size": 17155612
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-17/bin-arm64.tar.xz",
+          "sha256": "4e987ad08352e170ec047a19cb32dba959c3de681687ec44d08d5a8f074326dd",
+          "size": 4580344
+        }
+      ],
+      "source": "OpenJDK 17.0.21.1 (GPLv2 + Assembly Exception) as shipped in Zalith Launcher 2 at commit 8b4ce4466a73; archives are pinned by SHA-256. Builder not named upstream. Licence texts are inside the archive."
+    },
+    {
       "id": "jre21-arm64-21.0.13.1",
       "java_major": 21,
       "arch": "arm64-v8a",
@@ -17,6 +35,24 @@
         }
       ],
       "source": "OpenJDK 21.0.13.1 (GPLv2 + Assembly Exception), CI build with no named builder (release: IMPLEMENTOR N/A, SOURCE git 7a7090bd432d). Fetched from Zalith Launcher 2 at commit 8b4ce4466a73; archives are pinned by SHA-256. Licence texts are inside the archive under legal/."
+    },
+    {
+      "id": "jre25-arm64-25.0.6",
+      "java_major": 25,
+      "arch": "arm64-v8a",
+      "parts": [
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-25/universal.tar.xz",
+          "sha256": "812ba03f24873b4ca566f6dfda611e3133088188f96efc9d4b49d7f63ede5b0a",
+          "size": 32916952
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/runtimes/jre-25/bin-arm64.tar.xz",
+          "sha256": "b2b4355226ce51c9e2328c5e5329bf45765410a1fd8f97fb3ba7b716680cabda",
+          "size": 5461920
+        }
+      ],
+      "source": "OpenJDK 25.0.6 (GPLv2 + Assembly Exception) as shipped in Zalith Launcher 2 at commit 8b4ce4466a73; archives are pinned by SHA-256. Builder not named upstream. Licence texts are inside the archive."
     }
   ]
 }

@@ -75,13 +75,21 @@ private fun GameSettings(prefs: Prefs) {
 
 private enum class InstallState { Idle, Installing, Failed }
 
-/** Installs Java 21 (the only runtime in the catalog so far) and shows what is installed. */
+/** Which Minecraft versions each Java major runs (from Mojang's per-version requirement) and the approximate download. */
+private val RUNTIMES = listOf(
+    Triple(17, "Minecraft 1.17 to 1.20.4", 22),
+    Triple(21, "Minecraft 1.20.5 to 1.21.x", 24),
+    Triple(25, "Minecraft 26.1 and newer", 38),
+)
+
+/** Installs the runtimes in the catalog and shows what is installed. */
 @Composable
 private fun JavaRuntimeCard() {
     val ctx = LocalContext.current
     val dir = remember { File(ctx.filesDir, "runtimes").path }
     var installed by remember { mutableStateOf(NativeBridge.installedJavaMajors(dir)) }
     var state by remember { mutableStateOf(InstallState.Idle) }
+    var installing by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<NativeBridge.InstallProgress?>(null) }
     val supported = remember { Build.SUPPORTED_ABIS.contains("arm64-v8a") }
@@ -90,7 +98,7 @@ private fun JavaRuntimeCard() {
         while (state == InstallState.Installing) { progress = NativeBridge.installProgress(); delay(250) }
     }
 
-    SwiftCard(Modifier.fillMaxWidth(), title = "JAVA RUNTIME") {
+    SwiftCard(Modifier.fillMaxWidth(), title = "JAVA RUNTIMES") {
         KeyValue("Installed", if (installed.isEmpty()) "None" else installed.joinToString { "Java $it" })
         when {
             !NativeBridge.isAvailable -> M3Text("Native core not loaded: ${NativeBridge.loadError ?: "unknown"}", color = SwiftColors.Error, fontSize = 13.sp)
@@ -98,23 +106,29 @@ private fun JavaRuntimeCard() {
             state == InstallState.Installing -> {
                 val p = progress
                 val pct = if (p != null && p.total > 0) (p.downloaded * 100 / p.total).toInt() else 0
-                KeyValue("Downloading", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB  ${(p?.bytesPerSec ?: 0) / 1000} KB/s")
+                KeyValue("Java $installing", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB  ${(p?.bytesPerSec ?: 0) / 1000} KB/s")
                 Chip("Cancel", false) { NativeBridge.cancelInstall() }
             }
-            21 in installed -> M3Text("Java 21 is installed. It runs Minecraft 1.20.5 and newer.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-            else -> {
-                M3Text("Java 21 runs Minecraft 1.20.5 and newer. About 24 MB download, checked against a pinned SHA-256.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-                Chip("Install Java 21", false) {
-                    state = InstallState.Installing; error = null; progress = null
-                    Thread {
-                        val err = NativeBridge.installRuntime(21, dir)
-                        installed = NativeBridge.installedJavaMajors(dir)
-                        error = if (err == "cancelled") null else err
-                        state = if (err == null || err == "cancelled") InstallState.Idle else InstallState.Failed
-                    }.start()
+            else -> RUNTIMES.forEach { (major, runs, mb) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        M3Text("Java $major", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                        M3Text("$runs · about $mb MB", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                    }
+                    if (major in installed) M3Text("Installed", color = SwiftColors.Accent, fontSize = 13.sp)
+                    else Chip("Install", false) {
+                        installing = major; state = InstallState.Installing; error = null; progress = null
+                        Thread {
+                            val err = NativeBridge.installRuntime(major, dir)
+                            installed = NativeBridge.installedJavaMajors(dir)
+                            error = if (err == "cancelled") null else err
+                            state = if (err == null || err == "cancelled") InstallState.Idle else InstallState.Failed
+                        }.start()
+                    }
                 }
             }
         }
         if (state == InstallState.Failed && error != null) M3Text("Install failed: $error", color = SwiftColors.Error, fontSize = 13.sp)
+        M3Text("Each download is checked against a pinned SHA-256 before it is installed.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
     }
 }

@@ -80,10 +80,14 @@ mod tests {
     }
 
     #[test]
-    fn shipped_catalog_is_valid_and_has_java_21_arm64() {
+    fn shipped_catalog_is_valid_and_has_all_runtimes() {
         let c = Catalog::parse(include_str!("../../../catalog/runtimes.json")).unwrap();
-        let e = c.entry_for(21, "arm64-v8a").expect("java 21 arm64 entry");
-        assert_eq!(e.parts.len(), 2);
-        assert!(e.parts[0].url.contains("8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f"), "URLs must be commit-pinned, not a branch");
+        for major in [17, 21, 25] {
+            let e = c.entry_for(major, "arm64-v8a").unwrap_or_else(|| panic!("java {major} arm64 entry"));
+            assert_eq!(e.parts.len(), 2, "java {major}");
+            for p in &e.parts {
+                assert!(p.url.contains("8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f"), "java {major}: URLs must be commit-pinned, not a branch");
+            }
+        }
     }
 }
