@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check signing secrets exist
+        env:
+          B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          PW: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then echo "::error::Signing secrets are missing. Add SIGNING_KEYSTORE_B64, SIGNING_STORE_PASSWORD, SIGNING_KEY_PASSWORD and SIGNING_KEY_ALIAS."; exit 1; fi
+      - name: Tag must match versionName and have release notes
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "versionName = \"$v\"" app/build.gradle.kts || { echo "::error::versionName in app/build.gradle.kts is not $v"; exit 1; }
+          test -f "docs/releases/${GITHUB_REF_NAME}.md" || { echo "::error::docs/releases/${GITHUB_REF_NAME}.md is missing"; exit 1; }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r27c }
+      - run: cargo install cargo-ndk --locked
+      - name: Rust tests
+        working-directory: rust
+        run: cargo test --workspace
+      - name: Build native core
+        working-directory: rust
+        run: cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release -p swift-jni
+      - name: Decode signing key
+        env: { B64: "${{ secrets.SIGNING_KEYSTORE_B64 }}" }
+        run: echo "$B64" | base64 -d > "$RUNNER_TEMP/swift-release.p12"
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - name: Build signed release APK
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/swift-release.p12
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Verify signature and name the file
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk"
+          mkdir -p dist
+          out="dist/Swift-Android-${GITHUB_REF_NAME}-arm64-v8a.apk"
+          cp "$apk" "$out"
+          (cd dist && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+          cat dist/*.sha256
+      - name: Publish GitHub release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Swift Android ${GITHUB_REF_NAME}" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" --prerelease
