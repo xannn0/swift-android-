@@ -26,6 +26,8 @@ object NativeBridge {
     private external fun nativeInstallRuntime(major: Int, arch: String, dir: String): String
     private external fun nativeInstallProgress(): String
     private external fun nativeCancelInstall(): String
+    private external fun nativeCheckUpdate(releasesJson: String, current: String): String
+    private external fun nativeDownloadUpdate(apkUrl: String, sha256Url: String, apkName: String, dest: String): String
 
     fun version(): String? = if (isAvailable) nativeVersion() else null
 
@@ -73,4 +75,42 @@ object NativeBridge {
     }
 
     fun cancelInstall() { if (isAvailable) runCatching { nativeCancelInstall() } }
+
+    data class UpdateInfo(
+        val version: String, val title: String, val notes: String,
+        val apkName: String, val apkUrl: String, val apkSize: Long, val sha256Url: String,
+    )
+
+    sealed interface UpdateCheck {
+        data object UpToDate : UpdateCheck
+        data class Available(val info: UpdateInfo) : UpdateCheck
+        data class Failed(val message: String) : UpdateCheck
+    }
+
+    /** Decides from the GitHub releases JSON whether a newer Swift Android exists. Pure logic, no network. */
+    fun checkUpdate(releasesJson: String, currentVersion: String): UpdateCheck {
+        if (!isAvailable) return UpdateCheck.Failed("Native core not loaded: ${loadError ?: "unknown"}")
+        return try {
+            val out = JSONObject(nativeCheckUpdate(releasesJson, currentVersion))
+            when {
+                out.has("error") -> UpdateCheck.Failed(out.optString("error", "unknown error"))
+                out.isNull("ok") -> UpdateCheck.UpToDate
+                else -> out.getJSONObject("ok").let {
+                    UpdateCheck.Available(UpdateInfo(
+                        it.getString("version"), it.getString("title"), it.optString("notes"),
+                        it.getString("apk_name"), it.getString("apk_url"), it.optLong("apk_size"), it.getString("sha256_url"),
+                    ))
+                }
+            }
+        } catch (e: Exception) { UpdateCheck.Failed(e.message ?: "bridge error") }
+    }
+
+    /** Blocking. Downloads the APK to [dest] and verifies its SHA-256. Returns null on success, else an error message. */
+    fun downloadUpdate(info: UpdateInfo, dest: String): String? {
+        if (!isAvailable) return "Native core not loaded: ${loadError ?: "unknown"}"
+        return try {
+            val out = JSONObject(nativeDownloadUpdate(info.apkUrl, info.sha256Url, info.apkName, dest))
+            if (out.has("ok")) null else out.optString("error", "download failed")
+        } catch (e: Exception) { e.message ?: "download failed" }
+    }
 }

@@ -64,3 +64,16 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallProgress
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeCancelInstall(mut env: JNIEnv, _c: JClass) -> jstring {
     guarded(&mut env, |_| Ok(api::cancel_install()))
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeCheckUpdate(mut env: JNIEnv, _c: JClass, releases_json: JString, current: JString) -> jstring {
+    guarded(&mut env, |e| { let (j, c) = (arg(e, &releases_json)?, arg(e, &current)?); Ok(api::check_update(&j, &c)) })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeDownloadUpdate(mut env: JNIEnv, _c: JClass, apk_url: JString, sha_url: JString, apk_name: JString, dest: JString) -> jstring {
+    guarded(&mut env, |e| {
+        let (a, s, n, d) = (arg(e, &apk_url)?, arg(e, &sha_url)?, arg(e, &apk_name)?, arg(e, &dest)?);
+        Ok(api::download_update(&a, &s, &n, &d))
+    })
+}

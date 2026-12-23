@@ -2,6 +2,7 @@
 pub mod dirs;
 pub mod error;
 pub mod settings;
+pub mod update;
 
 pub use dirs::Dirs;
 pub use error::{Error, Result};

@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import dev.swift.android.Prefs
+import dev.swift.android.UpdateController
 
 enum class Section(val title: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
@@ -55,13 +57,19 @@ fun SwiftApp(prefs: Prefs) {
     var downloadTab by rememberSaveable { mutableStateOf(DownloadTab.Game) }
     var settingsTab by rememberSaveable { mutableStateOf(SettingsTab.Game) }
 
+    val ctx = LocalContext.current
+    val update = remember { UpdateController(ctx, prefs) }
+    var showUpdate by remember { mutableStateOf(false) }
+    // Look for a newer release every time the app opens. A failure (offline, rate limit) stays silent here.
+    LaunchedEffect(Unit) { update.check() }
+
     BackHandler(enabled = section != Section.Home) { section = Section.Home }
 
     Column(
         Modifier.fillMaxSize().background(SwiftColors.Background).windowInsetsPadding(WindowInsets.displayCutout).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TopBar(section, onNavigate = { section = it })
+        TopBar(section, update.info?.version, onUpdate = { showUpdate = true }, onNavigate = { section = it })
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (section) {
                 Section.Download -> Rail(DownloadTab.values().toList(), downloadTab, { it.label }, { it.icon }) { downloadTab = it }
@@ -73,16 +81,17 @@ fun SwiftApp(prefs: Prefs) {
                     Section.Home -> HomeScreen(prefs, onNavigate = { section = it })
                     Section.Download -> DownloadScreen(downloadTab)
                     Section.Accounts -> AccountsScreen(prefs)
-                    Section.Settings -> SettingsScreen(prefs, settingsTab)
+                    Section.Settings -> SettingsScreen(prefs, settingsTab, update, onOpenUpdate = { showUpdate = true })
                     Section.Performance -> PerformanceScreen(prefs)
                 }
             }
         }
     }
+    if (showUpdate) UpdateDialog(update, onDismiss = { showUpdate = false })
 }
 
 @Composable
-private fun TopBar(section: Section, onNavigate: (Section) -> Unit) {
+private fun TopBar(section: Section, updateVersion: String?, onUpdate: () -> Unit, onNavigate: (Section) -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(54.dp).background(SwiftColors.Surface, RoundedCornerShape(20.dp)).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -99,6 +108,7 @@ private fun TopBar(section: Section, onNavigate: (Section) -> Unit) {
             }
         }
         Spacer(Modifier.weight(1f))
+        if (updateVersion != null) { UpdatePill(updateVersion, onUpdate); Spacer(Modifier.width(6.dp)) }
         listOf(Section.Performance, Section.Accounts, Section.Download, Section.Settings).forEach { s ->
             IconButton(s.icon, s.title, section == s) { onNavigate(s) }
         }

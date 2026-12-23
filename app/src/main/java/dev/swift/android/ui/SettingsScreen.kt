@@ -25,14 +25,17 @@ import java.io.File
  * Everything else is left out and the tab says which part of the project it waits on.
  */
 @Composable
-fun SettingsScreen(prefs: Prefs, tab: SettingsTab) {
+fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.UpdateController, onOpenUpdate: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (tab) {
             SettingsTab.Game -> GameSettings(prefs)
             SettingsTab.Renderer -> PendingCard("Renderer, resolution scale, refresh rate and Vulkan driver options need the rendering layer (phase 6).")
             SettingsTab.Controls -> PendingCard("Touch controls, virtual mouse and keyboard shortcuts need the input layer. Not built yet.")
             SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
-            SettingsTab.Launcher -> PendingCard("Launcher options (language, log retention) arrive with the Rust settings bridge (phase 3).")
+            SettingsTab.Launcher -> {
+                LauncherSettings(update, onOpenUpdate)
+                PendingCard("Language and log options arrive with the Rust settings bridge (phase 3).")
+            }
         }
     }
 }

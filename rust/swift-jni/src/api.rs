@@ -93,6 +93,46 @@ pub fn install_progress() -> String {
 
 pub fn cancel_install() -> String { install_state::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst); ok(json!(true)) }
 
+/// GitHub releases JSON + running version -> `{ok: null | {version, title, notes, apk_name, apk_url, apk_size, sha256_url}}`.
+/// Pre-releases count while every release is still a pre-release (the app is not out of early builds yet).
+pub fn check_update(releases_json: &str, current_version: &str) -> String {
+    match swift_core::update::find_update(releases_json, current_version, true) {
+        Ok(Some(u)) => ok(serde_json::to_value(u).unwrap_or(Value::Null)),
+        Ok(None) => ok(Value::Null),
+        Err(e) => err(e),
+    }
+}
+
+/// Download an update APK to `dest`, verified against the SHA-256 published beside it.
+/// Both URLs must be this project's release files. Blocking; call from a background thread. Progress and cancel
+/// share the install state, so an update and a runtime install never run at the same time.
+pub fn download_update(apk_url: &str, sha256_url: &str, apk_name: &str, dest: &str) -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    use swift_downloader::{download, Checksum, Options};
+    if !swift_core::update::is_trusted_url(apk_url) || !swift_core::update::is_trusted_url(sha256_url) {
+        return err("update files must come from this project's GitHub releases");
+    }
+    if RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_err() { return err("a download is already running"); }
+    CANCEL.store(false, SeqCst); DOWNLOADED.store(0, SeqCst); TOTAL.store(0, SeqCst); BPS.store(0, SeqCst);
+    let out = (|| -> Result<(), String> {
+        let dest = std::path::Path::new(dest);
+        if let Some(dir) = dest.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
+        let sha_file = dest.with_extension("apk.sha256");
+        download(sha256_url, &sha_file, &Checksum::None, &Options { cancel: Some(&CANCEL), ..Options::default() }).map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(&sha_file).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&sha_file);
+        let sha = swift_core::update::parse_sha256_file(&text, apk_name).ok_or("the published checksum file does not list this APK")?;
+        let cb = |p: swift_downloader::Progress| {
+            DOWNLOADED.store(p.downloaded, SeqCst); TOTAL.store(p.total.unwrap_or(0), SeqCst); BPS.store(p.bytes_per_sec as u64, SeqCst);
+        };
+        download(apk_url, dest, &Checksum::Sha256(sha), &Options { cancel: Some(&CANCEL), on_progress: Some(&cb), ..Options::default() })
+            .map(|_| ()).map_err(|e| e.to_string())
+    })();
+    RUNNING.store(false, SeqCst);
+    match out { Ok(()) => ok(json!(true)), Err(e) => err(e) }
+}
+
 /// Runtimes directory -> `{ok: [{id, java_major}]}` (only complete, usable runtimes).
 pub fn list_runtimes(runtimes_dir: &str) -> String {
     let list: Vec<Value> = swift_runtime::discover(std::path::Path::new(runtimes_dir))
@@ -108,6 +148,15 @@ mod tests {
         let v = parse(&install_runtime(7, "arm64-v8a", "/nonexistent/swift-rt"));
         assert!(v["error"].as_str().unwrap().contains("no Java 7"));
         assert_eq!(parse(&install_progress())["ok"]["running"], false); // guard released after failure
+    }
+    #[test]
+    fn update_check_and_download_guard() {
+        let none = parse(&check_update("[]", "0.1.0"));
+        assert!(none["ok"].is_null());
+        assert!(parse(&check_update("nope", "0.1.0"))["error"].is_string());
+        let bad = parse(&download_update("https://evil.example/a.apk", "https://evil.example/a.sha256", "a.apk", "/nonexistent/x/a.apk"));
+        assert!(bad["error"].as_str().unwrap().contains("this project's GitHub releases"));
+        assert_eq!(parse(&install_progress())["ok"]["running"], false);
     }
     #[test]
     fn runtimes_listing_handles_missing_dir() {

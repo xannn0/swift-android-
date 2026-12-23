@@ -16,6 +16,15 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("max_heap_mb", 0)
         set(v) = sp.edit().putInt("max_heap_mb", v).apply()
 
+    /** Update check cache: when it last ran and the GitHub releases JSON it got, so opening the app often doesn't re-ask. */
+    var lastUpdateCheck: Long
+        get() = sp.getLong("update_checked_at", 0L)
+        set(v) = sp.edit().putLong("update_checked_at", v).apply()
+
+    var cachedReleases: String
+        get() = sp.getString("update_releases", "") ?: ""
+        set(v) = sp.edit().putString("update_releases", v).apply()
+
     fun accounts(): List<Account> = try {
         val arr = org.json.JSONArray(sp.getString("accounts", "[]"))
         (0 until arr.length()).map { val o = arr.getJSONObject(it); Account(o.getString("id"), o.getString("name"), o.getString("kind")) }
