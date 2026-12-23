@@ -1,0 +1,117 @@
+package dev.swift.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.swift.android.ManifestRepo
+import dev.swift.android.ManifestRepo.Kind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+fun DownloadScreen(tab: DownloadTab) {
+    when (tab) {
+        DownloadTab.Game -> GameList()
+        DownloadTab.Modpack -> PendingCard("Modpack search (Modrinth and CurseForge) needs the install engine and mod-loader support. Not built yet.")
+        DownloadTab.Mod -> PendingCard("Mod search and install (Modrinth and CurseForge) needs an installed game version and a mod loader first. Not built yet.")
+        DownloadTab.ResourcePack -> PendingCard("Resource pack downloads need game instances to install into. Not built yet.")
+        DownloadTab.Saves -> PendingCard("World management needs game instances. Not built yet.")
+    }
+}
+
+@Composable
+private fun GameList() {
+    val ctx = LocalContext.current
+    val cache = remember { File(ctx.filesDir, "game/version_manifest_v2.json") }
+    var kind by rememberSaveable { mutableStateOf(Kind.Release) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var reload by remember { mutableIntStateOf(0) }
+    var force by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var data by remember { mutableStateOf<ManifestRepo.Loaded?>(null) }
+
+    LaunchedEffect(reload) {
+        loading = true
+        val f = force; force = false
+        data = withContext(Dispatchers.IO) { ManifestRepo.load(cache, f) }
+        loading = false
+    }
+
+    val all = data?.versions.orEmpty()
+    val shown = remember(all, kind, query) { all.filter { it.kind == kind && it.id.contains(query.trim(), ignoreCase = true) } }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Kind.values().forEach { k -> Chip(k.label, k == kind) { kind = k } }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.width(220.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.Search, null, tint = SwiftColors.TextSecondary)
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Search versions", color = SwiftColors.Disabled, fontSize = 14.sp)
+                    BasicTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 14.sp),
+                        cursorBrush = SolidColor(SwiftColors.Accent), modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Box(Modifier.size(42.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).clickableNoRipple { force = true; reload++ }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Refresh, "Refresh", tint = SwiftColors.TextSecondary)
+            }
+        }
+        val d = data
+        if (d != null && d.stale) {
+            Text("Offline: showing the saved list (${d.error}).", color = SwiftColors.Warning, fontSize = 12.sp)
+        }
+        Text("Installing a version isn't built yet. This is Mojang's live version list.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+        when {
+            loading && d == null -> Text("Loading versions…", color = SwiftColors.TextSecondary, fontSize = 14.sp)
+            d != null && d.versions.isEmpty() -> SwiftCard(Modifier.fillMaxWidth()) {
+                Text("Couldn't load the version list: ${d.error ?: "unknown error"}", color = SwiftColors.Error, fontSize = 14.sp)
+            }
+            shown.isEmpty() -> Text("No versions match.", color = SwiftColors.TextSecondary, fontSize = 14.sp)
+            else -> LazyVerticalGrid(
+                GridCells.Fixed(2), Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(shown, key = { it.id }) { v ->
+                    Row(
+                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(16.dp)).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(v.id, color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(v.date, color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                        }
+                        Box(Modifier.background(SwiftColors.Accent.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text(v.kind.label, color = SwiftColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

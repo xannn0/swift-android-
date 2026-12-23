@@ -20,40 +20,25 @@ import dev.swift.android.NativeBridge
 import dev.swift.android.Prefs
 import java.io.File
 
-private enum class Category(val label: String) { General("General"), Java("Java"), Video("Video"), Experimental("Experimental") }
-
 /**
- * Settings. A category lists only options that are wired to something real.
- * Everything else is left out and the category says which part of the project it waits on.
+ * Settings. A tab lists only options that are wired to something real.
+ * Everything else is left out and the tab says which part of the project it waits on.
  */
 @Composable
-fun SettingsScreen(prefs: Prefs) {
-    var cat by rememberSaveable { mutableStateOf(Category.Java) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenTitle("Settings")
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.width(190.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Category.values().forEach { c -> Chip(c.label, c == cat) { cat = c } }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (cat) {
-                    Category.Java -> JavaSettings(prefs)
-                    Category.General -> Pending("Theme, language, download and game-directory options arrive with the Rust settings bridge (phase 3).")
-                    Category.Video -> Pending("Resolution scale, FPS cap and renderer choice need the rendering layer (phase 6).")
-                    Category.Experimental -> Pending("Experimental options will appear once there are experimental features to switch on. Nothing is hidden here.")
-                }
-            }
+fun SettingsScreen(prefs: Prefs, tab: SettingsTab) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (tab) {
+            SettingsTab.Game -> GameSettings(prefs)
+            SettingsTab.Renderer -> PendingCard("Renderer, resolution scale, refresh rate and Vulkan driver options need the rendering layer (phase 6).")
+            SettingsTab.Controls -> PendingCard("Touch controls, virtual mouse and keyboard shortcuts need the input layer. Not built yet.")
+            SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
+            SettingsTab.Launcher -> PendingCard("Launcher options (language, log retention) arrive with the Rust settings bridge (phase 3).")
         }
     }
 }
 
 @Composable
-private fun Pending(text: String) = SwiftCard(Modifier.fillMaxWidth()) {
-    Text(text, color = SwiftColors.TextSecondary, fontSize = 14.sp)
-}
-
-@Composable
-private fun JavaSettings(prefs: Prefs) {
+private fun GameSettings(prefs: Prefs) {
     val ctx = LocalContext.current
     var profile by remember { mutableStateOf(prefs.profile) }
     var heap by remember { mutableIntStateOf(prefs.maxHeapMb) }
@@ -85,7 +70,7 @@ private fun JavaSettings(prefs: Prefs) {
         }
     }
     JavaRuntimeCard()
-    Pending("Custom JVM arguments and runtime selection per version arrive with the launch engine (phase 5).")
+    PendingCard("Custom JVM arguments and runtime selection per version arrive with the launch engine (phase 5).")
 }
 
 private enum class InstallState { Idle, Installing, Failed }

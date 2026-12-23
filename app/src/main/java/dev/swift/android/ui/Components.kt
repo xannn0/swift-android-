@@ -46,3 +46,9 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun ScreenTitle(text: String) =
     Text(text, style = MaterialTheme.typography.headlineSmall, color = SwiftColors.TextPrimary, fontWeight = FontWeight.Bold)
+
+/** Shown for a section whose feature is not built yet. States what it waits on; has no controls. */
+@Composable
+fun PendingCard(text: String) = SwiftCard(Modifier.fillMaxWidth()) {
+    Text(text, color = SwiftColors.TextSecondary, fontSize = 14.sp)
+}
