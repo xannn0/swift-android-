@@ -23,7 +23,7 @@ import dev.swift.android.Prefs
 
 enum class Section(val title: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
-    Download("Download", Icons.Filled.KeyboardArrowDown),
+    Download("Download", SwiftIcons.Download),
     Accounts("Accounts", Icons.Filled.AccountCircle),
     Settings("Settings", Icons.Filled.Settings),
     Performance("Performance", Icons.Filled.Info),
@@ -38,10 +38,10 @@ enum class DownloadTab(val label: String, val icon: ImageVector) {
 }
 
 enum class SettingsTab(val label: String, val icon: ImageVector) {
-    Renderer("Renderer", Icons.Filled.Star),
+    Renderer("Renderer", SwiftIcons.Display),
     Game("Game", Icons.Filled.PlayArrow),
-    Controls("Controls", Icons.Filled.Build),
-    Gamepad("Gamepad", Icons.Filled.Face),
+    Controls("Controls", SwiftIcons.Mouse),
+    Gamepad("Gamepad", SwiftIcons.Gamepad),
     Launcher("Launcher", Icons.Filled.Settings),
 }
 
