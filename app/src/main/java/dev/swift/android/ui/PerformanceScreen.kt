@@ -41,11 +41,8 @@ fun PerformanceScreen(prefs: Prefs) {
     val probe = remember(refresh) { DeviceProbe.collect(ctx) }
     val result = remember(refresh, prefs.profile, prefs.maxHeapMb) { NativeBridge.performanceReport(buildReportRequest(ctx, prefs, probe)) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            ScreenTitle("Performance")
-            Chip("Refresh", false) { refresh++ }
-        }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap.card)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Chip("Refresh", false) { refresh++ } }
         when (result) {
             is NativeBridge.Result.Err -> SwiftCard(Modifier.fillMaxWidth(), title = "PERFORMANCE ENGINE UNAVAILABLE") {
                 Text(result.message, color = SwiftColors.Error, fontSize = 14.sp)

@@ -26,7 +26,7 @@ import java.io.File
  */
 @Composable
 fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.UpdateController, onOpenUpdate: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap.card)) {
         when (tab) {
             SettingsTab.Game -> GameSettings(prefs)
             SettingsTab.Renderer -> PendingCard("Renderer, resolution scale, refresh rate and Vulkan driver options need the rendering layer (phase 6).")
@@ -112,7 +112,8 @@ private fun JavaRuntimeCard() {
                 KeyValue("Java $installing", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB  ${(p?.bytesPerSec ?: 0) / 1000} KB/s")
                 Chip("Cancel", false) { NativeBridge.cancelInstall() }
             }
-            else -> RUNTIMES.forEach { (major, runs, mb) ->
+            else -> RUNTIMES.forEachIndexed { idx, (major, runs, mb) ->
+                if (idx > 0) SwiftDivider()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         M3Text("Java $major", color = SwiftColors.TextPrimary, fontSize = 14.sp)

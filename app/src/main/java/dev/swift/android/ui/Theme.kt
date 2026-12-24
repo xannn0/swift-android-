@@ -11,7 +11,9 @@ import androidx.compose.ui.unit.dp
 object SwiftColors {
     val Background = Color(0xFF070B14)
     val Surface = Color(0xFF0E1522)
-    val Card = Color(0xFF151E31)
+    val Card = Color(0xFF131C2E)
+    val CardRaised = Color(0xFF1B263D)
+    val Border = Color(0xFF223049)
     val Accent = Color(0xFF2D7DFF)
     val TextPrimary = Color(0xFFF2F5FA)
     val TextSecondary = Color(0xFF9AA7BD)

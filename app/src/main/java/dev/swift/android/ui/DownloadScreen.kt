@@ -1,6 +1,7 @@
 package dev.swift.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -99,19 +100,24 @@ private fun GameList() {
             ) {
                 items(shown, key = { it.id }) { v ->
                     Row(
-                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(16.dp)).padding(14.dp),
+                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(14.dp)).border(1.dp, SwiftColors.Border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(v.id, color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(v.date, color = SwiftColors.TextSecondary, fontSize = 12.sp)
                         }
-                        Box(Modifier.background(SwiftColors.Accent.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                            Text(v.kind.label, color = SwiftColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        Badge(v.kind.label, kindColor(v.kind))
                     }
                 }
             }
         }
     }
+}
+
+private fun kindColor(k: Kind) = when (k) {
+    Kind.Release -> SwiftColors.Accent
+    Kind.Snapshot -> SwiftColors.Warning
+    Kind.AprilFools -> androidx.compose.ui.graphics.Color(0xFFB57BFF)
+    Kind.Old -> SwiftColors.TextSecondary
 }

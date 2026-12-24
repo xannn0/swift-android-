@@ -3,6 +3,7 @@ package dev.swift.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -17,23 +18,25 @@ import dev.swift.android.Prefs
 /**
  * Home. Only real state is shown. There is no version install or launch engine yet,
  * so Play is disabled and says why instead of pretending to work.
- * Landscape phones are short, so the left column scrolls instead of squeezing its cards.
  */
 @Composable
 fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     val account = prefs.selectedAccount()
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Gap.card),
         ) {
             SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Accounts) }, title = "ACCOUNT") {
-                if (account == null) {
-                    KeyValue("Account", "None")
-                    KeyValue("Status", "Tap to add one", SwiftColors.Warning)
-                } else {
-                    KeyValue("Account", account.name)
-                    KeyValue("Type", if (account.kind == "offline") "Offline" else account.kind)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(40.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                        Text((account?.name?.take(1) ?: "?").uppercase(), color = SwiftColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column {
+                        Text(account?.name ?: "No account", color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        if (account == null) Text("Tap to add one", color = SwiftColors.Warning, fontSize = 12.sp)
+                        else Text(if (account.kind == "offline") "Offline account" else account.kind, color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                    }
                 }
             }
             SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Download) }, title = "GAME") {
@@ -43,15 +46,15 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Swift", fontSize = 36.sp, fontWeight = FontWeight.Black, color = SwiftColors.TextPrimary)
+            Text("Swift", fontSize = 40.sp, fontWeight = FontWeight.Black, color = SwiftColors.TextPrimary)
             Text("Minecraft: Java Edition for Android", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Box(
-                Modifier.fillMaxWidth().height(76.dp).background(SwiftColors.Disabled.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
+                Modifier.fillMaxWidth().height(68.dp).background(SwiftColors.CardRaised, RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text("PLAY", fontSize = 26.sp, fontWeight = FontWeight.Black, color = SwiftColors.Disabled, letterSpacing = 4.sp) }
+            ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = SwiftColors.Disabled, letterSpacing = 4.sp) }
             Spacer(Modifier.height(8.dp))
-            Text("Launching isn't implemented yet.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+            Text("Launching isn't implemented yet.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
         }
     }
 }
