@@ -1,6 +1,9 @@
 name: Release
+# A release is made by pushing to the `release` branch (or a v* tag). The version comes from app/build.gradle.kts;
+# the tag is created by this workflow.
 on:
   push:
+    branches: [release]
     tags: ["v*"]
 permissions:
   contents: write
@@ -15,11 +18,15 @@ jobs:
           PW: ${{ secrets.SIGNING_STORE_PASSWORD }}
         run: |
           if [ -z "$B64" ] || [ -z "$PW" ]; then echo "::error::Signing secrets are missing. Add SIGNING_KEYSTORE_B64, SIGNING_STORE_PASSWORD, SIGNING_KEY_PASSWORD and SIGNING_KEY_ALIAS."; exit 1; fi
-      - name: Tag must match versionName and have release notes
+      - name: Work out the version and make sure it is new
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          grep -q "versionName = \"$v\"" app/build.gradle.kts || { echo "::error::versionName in app/build.gradle.kts is not $v"; exit 1; }
-          test -f "docs/releases/${GITHUB_REF_NAME}.md" || { echo "::error::docs/releases/${GITHUB_REF_NAME}.md is missing"; exit 1; }
+          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          tag="v$version"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then echo "::error::Tag $GITHUB_REF_NAME does not match versionName $version"; exit 1; fi
+          test -f "docs/releases/$tag.md" || { echo "::error::docs/releases/$tag.md is missing"; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then echo "::error::$tag is already released. Bump versionName first."; exit 1; fi
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: dtolnay/rust-toolchain@stable
@@ -52,11 +59,11 @@ jobs:
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/apksigner" verify --print-certs "$apk"
           mkdir -p dist
-          out="dist/Swift-Android-${GITHUB_REF_NAME}-arm64-v8a.apk"
+          out="dist/Swift-Android-${TAG}-arm64-v8a.apk"
           cp "$apk" "$out"
           (cd dist && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
           cat dist/*.sha256
       - name: Publish GitHub release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Swift Android ${GITHUB_REF_NAME}" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" --prerelease
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Swift Android ${TAG}" --notes-file "docs/releases/${TAG}.md" --prerelease
