@@ -600,6 +600,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "swift-install"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "swift-core",
+ "swift-downloader",
+ "swift-minecraft",
+ "tempfile",
+]
+
+[[package]]
 name = "swift-jni"
 version = "0.1.0"
 dependencies = [
@@ -608,9 +622,11 @@ dependencies = [
  "serde_json",
  "swift-core",
  "swift-downloader",
+ "swift-install",
  "swift-minecraft",
  "swift-performance",
  "swift-runtime",
+ "tempfile",
 ]
 
 [[package]]

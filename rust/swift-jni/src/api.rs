@@ -64,6 +64,8 @@ pub mod install_state {
     pub static DOWNLOADED: AtomicU64 = AtomicU64::new(0);
     pub static TOTAL: AtomicU64 = AtomicU64::new(0);
     pub static BPS: AtomicU64 = AtomicU64::new(0);
+    pub static FILES_DONE: AtomicU64 = AtomicU64::new(0);
+    pub static FILES_TOTAL: AtomicU64 = AtomicU64::new(0);
 }
 
 /// Blocking: download + install the catalog runtime for `java_major`/`arch`. Call from a background thread.
@@ -88,10 +90,39 @@ pub fn install_runtime(java_major: u32, arch: &str, runtimes_dir: &str) -> Strin
 pub fn install_progress() -> String {
     use std::sync::atomic::Ordering::SeqCst;
     use install_state::*;
-    ok(json!({ "running": RUNNING.load(SeqCst), "downloaded": DOWNLOADED.load(SeqCst), "total": TOTAL.load(SeqCst), "bytes_per_sec": BPS.load(SeqCst), "note": swift_downloader::last_note() }))
+    ok(json!({ "running": RUNNING.load(SeqCst), "downloaded": DOWNLOADED.load(SeqCst), "total": TOTAL.load(SeqCst), "bytes_per_sec": BPS.load(SeqCst), "note": swift_downloader::last_note(), "files_done": FILES_DONE.load(SeqCst), "files_total": FILES_TOTAL.load(SeqCst) }))
 }
 
 pub fn cancel_install() -> String { install_state::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst); ok(json!(true)) }
+
+/// Blocking: install a Minecraft version (client, libraries, assets) from Mojang into `game_dir`.
+/// `url`/`sha1` come from the version manifest. -> `{ok: {id, java_major}}` or `{error}`. Shares progress and cancel with
+/// the other downloads, so only one runs at a time.
+pub fn install_version(id: &str, url: &str, sha1: &str, game_dir: &str) -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    if RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_err() { return err("a download is already running"); }
+    CANCEL.store(false, SeqCst); DOWNLOADED.store(0, SeqCst); TOTAL.store(0, SeqCst); BPS.store(0, SeqCst);
+    FILES_DONE.store(0, SeqCst); FILES_TOTAL.store(0, SeqCst);
+    let start = std::time::Instant::now();
+    let cb = |p: swift_install::InstallProgress| {
+        DOWNLOADED.store(p.bytes_done, SeqCst); TOTAL.store(p.bytes_total, SeqCst);
+        FILES_DONE.store(p.files_done, SeqCst); FILES_TOTAL.store(p.files_total, SeqCst);
+        BPS.store((p.bytes_done as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64, SeqCst);
+    };
+    let out = swift_install::install_version(
+        &swift_install::VersionRef { id, url, sha1 }, std::path::Path::new(game_dir), &swift_install::Config::mojang(), Some(&CANCEL), Some(&cb),
+    );
+    RUNNING.store(false, SeqCst);
+    match out { Ok(i) => ok(json!({ "id": i.id, "java_major": i.java_major })), Err(e) => err(e) }
+}
+
+/// Versions that finished installing under `game_dir` -> `{ok: [{id, java_major}]}`.
+pub fn installed_versions(game_dir: &str) -> String {
+    let list: Vec<Value> = swift_install::list_installed(std::path::Path::new(game_dir)).into_iter()
+        .map(|i| json!({ "id": i.id, "java_major": i.java_major })).collect();
+    ok(Value::Array(list))
+}
 
 /// GitHub releases JSON + running version -> `{ok: null | {version, title, notes, apk_name, apk_url, apk_size, sha256_url}}`.
 /// Pre-releases count while every release is still a pre-release (the app is not out of early builds yet).
@@ -143,14 +174,29 @@ pub fn list_runtimes(runtimes_dir: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The one-download-at-a-time state is process-wide, so tests that use it must not run at the same time.
+    static DOWNLOAD_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    fn serial() -> std::sync::MutexGuard<'static, ()> { DOWNLOAD_STATE.lock().unwrap_or_else(|e| e.into_inner()) }
     #[test]
     fn install_without_catalog_entry_reports_error() {
+        let _guard = serial();
         let v = parse(&install_runtime(7, "arm64-v8a", "/nonexistent/swift-rt"));
         assert!(v["error"].as_str().unwrap().contains("no Java 7"));
         assert_eq!(parse(&install_progress())["ok"]["running"], false); // guard released after failure
     }
     #[test]
+    fn install_version_refuses_other_hosts_and_lists_nothing_at_first() {
+        let _guard = serial();
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().to_str().unwrap();
+        let bad = parse(&install_version("1.21.4", "https://evil.example/a.json", "aa", d));
+        assert!(bad["error"].as_str().unwrap().contains("not allowed"), "{bad}");
+        assert_eq!(parse(&installed_versions(d))["ok"].as_array().unwrap().len(), 0);
+        assert_eq!(parse(&install_progress())["ok"]["running"], false, "a refused install must not leave the lock held");
+    }
+    #[test]
     fn update_check_and_download_guard() {
+        let _guard = serial();
         let none = parse(&check_update("[]", "0.1.0"));
         assert!(none["ok"].is_null());
         assert!(parse(&check_update("nope", "0.1.0"))["error"].is_string());

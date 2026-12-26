@@ -40,7 +40,7 @@ pub fn plan(v: &VersionJson, env: &TargetEnv) -> Result<DownloadPlan> {
     Ok(DownloadPlan { files, lwjgl_skipped })
 }
 
-fn safe_id(id: &str) -> Result<&str> {
+pub fn safe_id(id: &str) -> Result<&str> {
     if id.is_empty() || id.contains(['/', '\\']) || id == ".." || id == "." { return Err(Error::Parse(format!("unsafe version id: {id:?}"))); }
     Ok(id)
 }

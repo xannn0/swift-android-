@@ -14,6 +14,10 @@ swift-performance = { path = "../swift-performance" }
 swift-minecraft = { path = "../swift-minecraft" }
 swift-downloader = { path = "../swift-downloader" }
 swift-runtime = { path = "../swift-runtime" }
+swift-install = { path = "../swift-install" }
 serde.workspace = true
 serde_json.workspace = true
 jni.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

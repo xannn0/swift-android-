@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.swift.android.ManifestRepo
+import dev.swift.android.NativeBridge
 import dev.swift.android.ManifestRepo.Kind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +51,10 @@ private fun GameList() {
     var force by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var data by remember { mutableStateOf<ManifestRepo.Loaded?>(null) }
+    val gameDir = remember { File(ctx.filesDir, "game") }
+    var installed by remember { mutableStateOf(NativeBridge.installedVersions(gameDir.path)) }
+    var onlyInstalled by rememberSaveable { mutableStateOf(false) }
+    var target by remember { mutableStateOf<ManifestRepo.GameVersion?>(null) }
 
     LaunchedEffect(reload) {
         loading = true
@@ -59,11 +64,16 @@ private fun GameList() {
     }
 
     val all = data?.versions.orEmpty()
-    val shown = remember(all, kind, query) { all.filter { it.kind == kind && it.id.contains(query.trim(), ignoreCase = true) } }
+    val installedIds = installed.map { it.id }.toSet()
+    val shown = remember(all, kind, query, onlyInstalled, installed) {
+        all.filter { (if (onlyInstalled) it.id in installedIds else it.kind == kind) && it.id.contains(query.trim(), ignoreCase = true) }
+    }
 
+    InstallDialogHost(target, gameDir, installed, onChanged = { installed = NativeBridge.installedVersions(gameDir.path) }, onDismiss = { target = null })
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Kind.values().forEach { k -> Chip(k.label, k == kind) { kind = k } }
+            Kind.values().forEach { k -> Chip(k.label, !onlyInstalled && k == kind) { kind = k; onlyInstalled = false } }
+            Chip("Installed", onlyInstalled) { onlyInstalled = true }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.width(220.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 9.dp),
@@ -87,32 +97,38 @@ private fun GameList() {
         if (d != null && d.stale) {
             Text("Offline: showing the saved list (${d.error}).", color = SwiftColors.Warning, fontSize = 12.sp)
         }
-        Text("Installing a version isn't built yet. This is Mojang's live version list.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+        Text("Tap a version to install it. This is Mojang's live version list. Launching isn't built yet.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
         when {
             loading && d == null -> Text("Loading versions…", color = SwiftColors.TextSecondary, fontSize = 14.sp)
             d != null && d.versions.isEmpty() -> SwiftCard(Modifier.fillMaxWidth()) {
                 Text("Couldn't load the version list: ${d.error ?: "unknown error"}", color = SwiftColors.Error, fontSize = 14.sp)
             }
-            shown.isEmpty() -> Text("No versions match.", color = SwiftColors.TextSecondary, fontSize = 14.sp)
+            shown.isEmpty() -> Text(if (onlyInstalled && query.isBlank()) "Nothing installed yet." else "No versions match.", color = SwiftColors.TextSecondary, fontSize = 14.sp)
             else -> LazyVerticalGrid(
                 GridCells.Fixed(2), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(shown, key = { it.id }) { v ->
                     Row(
-                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(14.dp)).border(1.dp, SwiftColors.Border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(14.dp)).border(1.dp, SwiftColors.Border, RoundedCornerShape(14.dp))
+                            .clickableNoRipple { target = v }.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(v.id, color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(v.date, color = SwiftColors.TextSecondary, fontSize = 12.sp)
                         }
-                        Badge(v.kind.label, kindColor(v.kind))
+                        if (v.id in installedIds) Badge("Installed", SwiftColors.Accent) else Badge(v.kind.label, kindColor(v.kind))
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun InstallDialogHost(target: ManifestRepo.GameVersion?, gameDir: File, installed: List<NativeBridge.InstalledVersion>, onChanged: () -> Unit, onDismiss: () -> Unit) {
+    if (target != null) VersionInstallDialog(target, gameDir, installed, onChanged, onDismiss)
 }
 
 private fun kindColor(k: Kind) = when (k) {

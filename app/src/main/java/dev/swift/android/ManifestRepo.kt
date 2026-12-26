@@ -12,7 +12,7 @@ object ManifestRepo {
 
     enum class Kind(val label: String) { Release("Release"), Snapshot("Snapshot"), AprilFools("April Fools"), Old("Old version") }
 
-    data class GameVersion(val id: String, val kind: Kind, val date: String)
+    data class GameVersion(val id: String, val kind: Kind, val date: String, val url: String, val sha1: String)
 
     /** [stale] is true when the network failed and the cached copy is shown instead. */
     data class Loaded(val versions: List<GameVersion>, val stale: Boolean, val error: String?)
@@ -34,7 +34,7 @@ object ManifestRepo {
                 "snapshot" -> if (id in aprilFools) Kind.AprilFools else Kind.Snapshot
                 else -> Kind.Old
             }
-            GameVersion(id, kind, o.optString("releaseTime").take(10))
+            GameVersion(id, kind, o.optString("releaseTime").take(10), o.optString("url"), o.optString("sha1"))
         }
     }
 

@@ -5,22 +5,29 @@ Licence: GPL-3.0-or-later (see `docs/ARCHITECTURE.md` for third-party licence no
 
 ## Status (honest)
 
+"Verified on a phone" means a person ran it on a Redmi Note 14 Pro+ and saw it work. "Host-tested" means Rust unit tests on a PC.
+Releases are on the Releases page; the current ones are pre-releases because **Minecraft cannot be launched yet**.
+
 | Area | State |
 |---|---|
-| Rust: settings, directories | Done, 5 unit tests |
-| Rust: performance engine (profiles, heap, JVM flags) | Done, 16 tests. Thresholds are starting heuristics, to be calibrated on real devices |
-| Rust: resumable downloader | Done, 10 tests against a local server (resume, retry, checksum, cancel) |
-| Rust: manifest, rules, Java selection, download plan | Done, 12 tests |
-| Rust: JNI bridge | Host-tested logic (5 tests). The JNI glue itself is **not yet run on a device** |
-| Android cross-compile | CI job written, **not yet run** |
-| Rust: Java runtime manager (catalog, safe .tar.xz install, discovery, flag parsing) | Done, 24 tests incl. real-archive check, traversal/symlink/size attacks. Catalog has Java 17, 21 and 25 arm64 (Zalith's builds, commit-pinned, SHA-256 verified; each installed from its real archive in a host test). Java 8 is not offered yet: its archive stores the class library as pack200 (`rt.jar.pack`), which needs an `unpack200` step we haven't built, so Minecraft up to 1.16.5 can't run. Install buttons in Settings > Game (CI-compiled, not yet run on a device) |
-| Kotlin/Compose UI | Written: landscape shell, Home, Performance (live data from Rust), Settings (Java profile + heap). Syntax-checked only; **never compiled or run** (no Android SDK in the authoring environment). CI workflow `android.yml` builds it |
-| Rendering, game launch, Microsoft login | Not started. **Minecraft cannot be launched yet** |
+| App installs, runs, native Rust library loads | Verified on a phone |
+| UI: Home, Download, Accounts, Settings, Performance | Verified on a phone (look and layout). Being reworked, see `docs/ROADMAP.md` |
+| Download > Game: Mojang's live version list | Verified on a phone |
+| Offline accounts (stored locally) | Built, used on a phone |
+| Update check (GitHub releases) | Verified on a phone: the button appears for a newer release |
+| Update download and install | Fixed in 0.2.2 (HTTPS had no trusted certificates). **Not yet verified on a phone** |
+| Install a Minecraft version (client, libraries, assets, SHA-1 checked, parallel, resumable) | Host-tested against a local server (12 tests). **Not yet verified on a phone or against Mojang's real servers** |
+| Java runtimes 17, 21, 25 (Zalith's builds, commit-pinned, SHA-256 checked) | Host-tested with the real archives. Download path **not yet verified on a phone**. Java 8 not offered (pack200 archive needs an `unpack200` step) |
+| Performance engine (profiles, heap, JVM flags) | Host-tested (16 tests). Thresholds are starting guesses, to be tuned on devices |
+| Renderer, input, launching the game | Not started |
+| Microsoft sign-in, mods, modpacks, resource/shader packs, profiles | Not started |
+
+Rust host tests: `cd rust && cargo test --workspace`.
 
 ## What the UI deliberately does not show
 
-No account, version, mod loader or download controls, and the Play button is disabled with an explanation, because none of
-those exist yet. Settings lists only options wired to real behaviour (performance profile, heap size).
+Settings lists only options that are wired to real behaviour. Anything not built says so ("Not built yet") instead of showing a dead control.
+The Play button is disabled with an explanation.
 
 ## Build the app
 

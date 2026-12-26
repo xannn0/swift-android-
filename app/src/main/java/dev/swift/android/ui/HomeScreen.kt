@@ -13,7 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import dev.swift.android.NativeBridge
 import dev.swift.android.Prefs
+import java.io.File
 
 /**
  * Home. Only real state is shown. There is no version install or launch engine yet,
@@ -22,6 +26,8 @@ import dev.swift.android.Prefs
 @Composable
 fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     val account = prefs.selectedAccount()
+    val ctx = LocalContext.current
+    val installed = remember { NativeBridge.installedVersions(File(ctx.filesDir, "game").path) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -40,7 +46,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 }
             }
             SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Download) }, title = "GAME") {
-                KeyValue("Version", "None installed")
+                KeyValue("Version", when (installed.size) { 0 -> "None installed"; 1 -> installed[0].id; else -> "${installed[0].id} +${installed.size - 1}" })
                 KeyValue("Mod loader", "None")
                 KeyValue("Downloads", "Idle")
             }

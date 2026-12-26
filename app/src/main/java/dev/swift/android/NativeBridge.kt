@@ -26,6 +26,8 @@ object NativeBridge {
     private external fun nativeInstallRuntime(major: Int, arch: String, dir: String): String
     private external fun nativeInstallProgress(): String
     private external fun nativeCancelInstall(): String
+    private external fun nativeInstallVersion(id: String, url: String, sha1: String, gameDir: String): String
+    private external fun nativeInstalledVersions(gameDir: String): String
     private external fun nativeCheckUpdate(releasesJson: String, current: String): String
     private external fun nativeDownloadUpdate(apkUrl: String, sha256Url: String, apkName: String, dest: String): String
 
@@ -65,13 +67,13 @@ object NativeBridge {
     }
 
     /** [note] is non-empty while a download is failing and retrying, e.g. "attempt 2/5 failed: ...". */
-    data class InstallProgress(val running: Boolean, val downloaded: Long, val total: Long, val bytesPerSec: Long, val note: String = "")
+    data class InstallProgress(val running: Boolean, val downloaded: Long, val total: Long, val bytesPerSec: Long, val note: String = "", val filesDone: Long = 0, val filesTotal: Long = 0)
 
     fun installProgress(): InstallProgress? {
         if (!isAvailable) return null
         return try {
             val o = JSONObject(nativeInstallProgress()).getJSONObject("ok")
-            InstallProgress(o.getBoolean("running"), o.getLong("downloaded"), o.getLong("total"), o.getLong("bytes_per_sec"), o.optString("note", ""))
+            InstallProgress(o.getBoolean("running"), o.getLong("downloaded"), o.getLong("total"), o.getLong("bytes_per_sec"), o.optString("note", ""), o.optLong("files_done"), o.optLong("files_total"))
         } catch (e: Exception) { null }
     }
 
@@ -113,5 +115,25 @@ object NativeBridge {
             val out = JSONObject(nativeDownloadUpdate(info.apkUrl, info.sha256Url, info.apkName, dest))
             if (out.has("ok")) null else out.optString("error", "download failed")
         } catch (e: Exception) { e.message ?: "download failed" }
+    }
+
+    data class InstalledVersion(val id: String, val javaMajor: Int)
+
+    /** Versions that finished installing under [gameDir]. */
+    fun installedVersions(gameDir: String): List<InstalledVersion> {
+        if (!isAvailable) return emptyList()
+        return try {
+            val arr = JSONObject(nativeInstalledVersions(gameDir)).getJSONArray("ok")
+            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> InstalledVersion(o.getString("id"), o.getInt("java_major")) } }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    /** Blocking. Installs a Minecraft version from Mojang. Returns null on success, "cancelled", or an error message. */
+    fun installVersion(v: ManifestRepo.GameVersion, gameDir: String): String? {
+        if (!isAvailable) return "Native core not loaded: ${loadError ?: "unknown"}"
+        return try {
+            val out = JSONObject(nativeInstallVersion(v.id, v.url, v.sha1, gameDir))
+            if (out.has("ok")) null else out.optString("error", "install failed")
+        } catch (e: Exception) { e.message ?: "install failed" }
     }
 }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["swift-core", "swift-performance", "swift-minecraft", "swift-downloader", "swift-jni", "swift-runtime"]
+members = ["swift-core", "swift-performance", "swift-minecraft", "swift-downloader", "swift-jni", "swift-runtime", "swift-install"]
 
 [workspace.package]
 version = "0.1.0"

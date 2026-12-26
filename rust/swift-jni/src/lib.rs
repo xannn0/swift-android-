@@ -77,3 +77,16 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeDownloadUpdate(
         Ok(api::download_update(&a, &s, &n, &d))
     })
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallVersion(mut env: JNIEnv, _c: JClass, id: JString, url: JString, sha1: JString, game_dir: JString) -> jstring {
+    guarded(&mut env, |e| {
+        let (i, u, s, d) = (arg(e, &id)?, arg(e, &url)?, arg(e, &sha1)?, arg(e, &game_dir)?);
+        Ok(api::install_version(&i, &u, &s, &d))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstalledVersions(mut env: JNIEnv, _c: JClass, game_dir: JString) -> jstring {
+    guarded(&mut env, |e| { let d = arg(e, &game_dir)?; Ok(api::installed_versions(&d)) })
+}
