@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use swift_core::{Error, Result};
 
@@ -37,6 +38,23 @@ impl Default for Options<'_> {
     }
 }
 
+/// What the running download is doing when it is not making progress, e.g. "attempt 2/5 failed: <reason>".
+/// Without this a failing network looks like a download stuck at 0%. One download runs at a time in the app.
+static NOTE: Mutex<String> = Mutex::new(String::new());
+
+pub fn last_note() -> String { NOTE.lock().map(|n| n.clone()).unwrap_or_default() }
+fn set_note(s: String) {
+    #[cfg(test)]
+    LOCAL_NOTE.with(|l| *l.borrow_mut() = s.clone());
+    if let Ok(mut n) = NOTE.lock() { *n = s; }
+}
+
+// Tests run in parallel threads and share NOTE; each test reads its own thread's copy instead.
+#[cfg(test)]
+thread_local! { static LOCAL_NOTE: std::cell::RefCell<String> = std::cell::RefCell::new(String::new()); }
+#[cfg(test)]
+pub(crate) fn last_note_local() -> String { LOCAL_NOTE.with(|l| l.borrow().clone()) }
+
 fn part_path(dest: &Path) -> PathBuf {
     let mut s = dest.as_os_str().to_owned();
     s.push(".part");
@@ -52,6 +70,7 @@ pub fn download(url: &str, dest: &Path, checksum: &Checksum, opts: &Options) -> 
     if dest.is_file() && checksum.expected().is_some() && verify_file(dest, checksum).is_ok() {
         return Ok(fs::metadata(dest).map_err(|e| Error::io(dest, e))?.len());
     }
+    set_note(String::new());
     let part = part_path(dest);
     let mut last_err = Error::Other("no attempts made".into());
     for attempt in 0..opts.max_attempts.max(1) {
@@ -64,14 +83,16 @@ pub fn download(url: &str, dest: &Path, checksum: &Checksum, opts: &Options) -> 
             Ok(()) => match verify_file(&part, checksum) {
                 Ok(()) => {
                     fs::rename(&part, dest).map_err(|e| Error::io(dest, e))?;
+                    set_note(String::new());
                     return Ok(fs::metadata(dest).map_err(|e| Error::io(dest, e))?.len());
                 }
                 Err(e) => { let _ = fs::remove_file(&part); last_err = e; } // corrupt: start over next attempt
             },
             Err(Error::Cancelled) => return Err(Error::Cancelled),
-            Err(e @ Error::Network(_)) if is_permanent(&e) => { return Err(e); }
+            Err(e @ Error::Network(_)) if is_permanent(&e) => { set_note(format!("failed: {e}")); return Err(e); }
             Err(e) => last_err = e,
         }
+        set_note(format!("attempt {}/{} failed: {}", attempt + 1, opts.max_attempts.max(1), last_err));
     }
     Err(last_err)
 }

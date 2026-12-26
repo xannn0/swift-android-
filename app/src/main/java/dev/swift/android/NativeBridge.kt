@@ -64,13 +64,14 @@ object NativeBridge {
         } catch (e: Exception) { e.message ?: "install failed" }
     }
 
-    data class InstallProgress(val running: Boolean, val downloaded: Long, val total: Long, val bytesPerSec: Long)
+    /** [note] is non-empty while a download is failing and retrying, e.g. "attempt 2/5 failed: ...". */
+    data class InstallProgress(val running: Boolean, val downloaded: Long, val total: Long, val bytesPerSec: Long, val note: String = "")
 
     fun installProgress(): InstallProgress? {
         if (!isAvailable) return null
         return try {
             val o = JSONObject(nativeInstallProgress()).getJSONObject("ok")
-            InstallProgress(o.getBoolean("running"), o.getLong("downloaded"), o.getLong("total"), o.getLong("bytes_per_sec"))
+            InstallProgress(o.getBoolean("running"), o.getLong("downloaded"), o.getLong("total"), o.getLong("bytes_per_sec"), o.optString("note", ""))
         } catch (e: Exception) { null }
     }
 

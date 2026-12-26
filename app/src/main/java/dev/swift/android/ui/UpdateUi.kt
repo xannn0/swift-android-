@@ -21,6 +21,11 @@ import dev.swift.android.Updater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Release notes are Markdown on GitHub. This shows them as plain text: no `**`, `#` or backticks, and real bullets. */
+internal fun plainNotes(md: String): String = md.lines().joinToString("\n") { line ->
+    line.trimEnd().replace(Regex("^\\s*#{1,6}\\s+"), "").replace(Regex("^(\\s*)[-*]\\s+"), "$1\u2022 ").replace("**", "").replace("`", "")
+}.trim()
+
 /** The accent pill in the top bar. Only exists while a newer version is available. */
 @Composable
 fun UpdatePill(version: String, onClick: () -> Unit) {
@@ -53,18 +58,24 @@ fun UpdateDialog(update: UpdateController, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("You have ${update.current}. Download size ${info.apkSize / 1_000_000} MB.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
                 Column(Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
-                    Text(info.notes.ifBlank { "No release notes." }, color = SwiftColors.TextPrimary, fontSize = 13.sp)
+                    Text(plainNotes(info.notes).ifBlank { "No release notes." }, color = SwiftColors.TextPrimary, fontSize = 13.sp)
                 }
                 when (update.phase) {
                     Phase.Downloading -> {
                         val p = progress
                         val pct = if (p != null && p.total > 0) (p.downloaded * 100 / p.total).toInt() else 0
                         KeyValue("Downloading", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB")
+                        // If the network is failing, say so and say why, instead of sitting at 0%.
+                        if (!p?.note.isNullOrEmpty()) Text("Retrying. ${p?.note}", color = SwiftColors.Warning, fontSize = 12.sp)
                     }
                     Phase.Ready -> Text("Downloaded and checked against the published SHA-256. Android will ask you to confirm the install.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
                     Phase.Failed -> Text("Update failed: ${update.error ?: "unknown error"}", color = SwiftColors.Error, fontSize = 13.sp)
                     Phase.Idle -> {}
                 }
+                if (update.phase == Phase.Idle || update.phase == Phase.Ready) Text(
+                    "Android may show a Play Protect notice because Swift doesn't come from the Play Store. This is expected for apps installed from outside it. Tap \"Install anyway\".",
+                    color = SwiftColors.TextSecondary, fontSize = 12.sp,
+                )
                 if (needsPermission) Text(
                     "Android needs your permission to let Swift open the installer. Turn on \"Allow from this source\", come back, and tap again.",
                     color = SwiftColors.Warning, fontSize = 13.sp,

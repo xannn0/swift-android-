@@ -142,3 +142,18 @@ fn reports_progress() {
     download(&srv.url, &t.path().join("g"), &sha(&d), &Options { on_progress: Some(&cb), ..fast() }).unwrap();
     assert_eq!(last.get(), 500_000);
 }
+
+#[test]
+fn failures_are_visible_not_silent() {
+    // A download that keeps failing must say why, instead of looking stuck.
+    let srv = serve(vec![], Mode::Status(503));
+    let dir = tempfile::tempdir().unwrap();
+    let opts = Options { max_attempts: 2, ..fast() };
+    assert!(download(&srv.url, &dir.path().join("f"), &Checksum::None, &opts).is_err());
+    let note = last_note_local();
+    assert!(note.contains("attempt 2/2 failed") && note.contains("503"), "{note}");
+    // And the note is cleared by the next successful download.
+    let ok = serve(b"hello".to_vec(), Mode::Normal);
+    download(&ok.url, &dir.path().join("g"), &Checksum::None, &fast()).unwrap();
+    assert_eq!(last_note_local(), "");
+}

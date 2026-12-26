@@ -88,7 +88,7 @@ pub fn install_runtime(java_major: u32, arch: &str, runtimes_dir: &str) -> Strin
 pub fn install_progress() -> String {
     use std::sync::atomic::Ordering::SeqCst;
     use install_state::*;
-    ok(json!({ "running": RUNNING.load(SeqCst), "downloaded": DOWNLOADED.load(SeqCst), "total": TOTAL.load(SeqCst), "bytes_per_sec": BPS.load(SeqCst) }))
+    ok(json!({ "running": RUNNING.load(SeqCst), "downloaded": DOWNLOADED.load(SeqCst), "total": TOTAL.load(SeqCst), "bytes_per_sec": BPS.load(SeqCst), "note": swift_downloader::last_note() }))
 }
 
 pub fn cancel_install() -> String { install_state::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst); ok(json!(true)) }

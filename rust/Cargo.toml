@@ -14,7 +14,7 @@ thiserror = "2"
 sha1 = "0.10"
 sha2 = "0.10"
 hex = "0.4"
-ureq = { version = "2", default-features = false, features = ["rustls"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
 jni = "0.21"
 tempfile = "3"
 tar = "0.4"

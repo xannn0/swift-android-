@@ -110,6 +110,7 @@ private fun JavaRuntimeCard() {
                 val p = progress
                 val pct = if (p != null && p.total > 0) (p.downloaded * 100 / p.total).toInt() else 0
                 KeyValue("Java $installing", "$pct%  ${(p?.downloaded ?: 0) / 1_000_000} / ${(p?.total ?: 0) / 1_000_000} MB  ${(p?.bytesPerSec ?: 0) / 1000} KB/s")
+                if (!p?.note.isNullOrEmpty()) M3Text("Retrying. ${p?.note}", color = SwiftColors.Warning, fontSize = 12.sp)
                 Chip("Cancel", false) { NativeBridge.cancelInstall() }
             }
             else -> RUNTIMES.forEachIndexed { idx, (major, runs, mb) ->

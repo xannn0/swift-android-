@@ -8,4 +8,4 @@ mod checksum;
 mod fetch;
 
 pub use checksum::Checksum;
-pub use fetch::{download, Options, Progress};
+pub use fetch::{download, last_note, Options, Progress};
