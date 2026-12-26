@@ -2,6 +2,8 @@ package dev.swift.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -72,16 +74,17 @@ private fun GameList() {
     InstallDialogHost(target, gameDir, installed, onChanged = { installed = NativeBridge.installedVersions(gameDir.path) }, onDismiss = { target = null })
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Kind.values().forEach { k -> Chip(k.label, !onlyInstalled && k == kind) { kind = k; onlyInstalled = false } }
-            Chip("Installed", onlyInstalled) { onlyInstalled = true }
-            Spacer(Modifier.weight(1f))
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kind.values().forEach { k -> Chip(k.label, !onlyInstalled && k == kind) { kind = k; onlyInstalled = false } }
+                Chip("Installed", onlyInstalled) { onlyInstalled = true }
+            }
             Row(
-                Modifier.width(220.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier.width(190.dp).height(42.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.Filled.Search, null, tint = SwiftColors.TextSecondary)
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Search versions", color = SwiftColors.Disabled, fontSize = 14.sp)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Search", color = SwiftColors.Disabled, fontSize = 14.sp, maxLines = 1)
                     BasicTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 14.sp),
