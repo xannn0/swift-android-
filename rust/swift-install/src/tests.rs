@@ -118,6 +118,7 @@ fn a_file_that_fails_its_checksum_fails_the_install_and_it_is_not_listed() {
     let f = fixture(|files, _, _| { files.insert("/a.jar".into(), b"tampered!".to_vec()); });
     let e = f.run(None, None).unwrap_err().to_string().to_lowercase();
     assert!(e.contains("checksum") || e.contains("sha"), "{e}");
+    assert!(e.contains("a-1.jar"), "the message must name the failing file: {e}");
     assert!(list_installed(f.dir.path()).is_empty());
     assert!(!f.exists("versions/1.21.4/swift-install.json"));
 }
@@ -209,7 +210,7 @@ fn unsafe_version_ids_are_refused() {
 #[test]
 fn mojang_host_policy() {
     let h = Hosts::Mojang;
-    for ok in ["https://piston-meta.mojang.com/v1/packages/a.json", "https://piston-data.mojang.com/x", "https://libraries.minecraft.net/a/b.jar",
+    for ok in ["https://piston-meta.mojang.com/v1/packages/a.json", "https://piston-data.mojang.com/x", "https://launcher.mojang.com/v1/objects/abc/client.jar", "https://launchermeta.mojang.com/v1/packages/a/1.8.json", "https://libraries.minecraft.net/a/b.jar",
                "https://resources.download.minecraft.net/ab/abcd"] {
         assert!(h.check(ok).is_ok(), "{ok}");
     }

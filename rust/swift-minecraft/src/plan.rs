@@ -76,4 +76,33 @@ mod tests {
         assert!(safe_rel("/abs").is_err());
         assert!(safe_rel("a/../../b").is_err());
     }
+
+    // Shaped like Mojang's real 1.8.9 file: old-style natives, OS rules, a classifiers-only library, a jar on launcher.mojang.com.
+    const OLD: &str = r#"{"id":"1.8.9","assets":"1.8","type":"release","minimumLauncherVersion":14,
+      "minecraftArguments":"--username ${auth_player_name} --version ${version_name}","mainClass":"net.minecraft.client.main.Main",
+      "assetIndex":{"id":"1.8","sha1":"aa","size":1,"totalSize":2,"url":"https://launchermeta.mojang.com/v1/packages/aa/1.8.json"},
+      "downloads":{"client":{"sha1":"c1","size":8000000,"url":"https://launcher.mojang.com/v1/objects/c1/client.jar"},
+                   "server":{"sha1":"s1","size":9000000,"url":"https://launcher.mojang.com/v1/objects/s1/server.jar"}},
+      "libraries":[
+        {"name":"com.mojang:netty:1.8.8","downloads":{"artifact":{"path":"com/mojang/netty/1.8.8/netty-1.8.8.jar","sha1":"n1","size":10,"url":"https://libraries.minecraft.net/com/mojang/netty/1.8.8/netty-1.8.8.jar"}}},
+        {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209",
+         "downloads":{"classifiers":{"natives-linux":{"path":"p/linux.jar","sha1":"x","size":1,"url":"https://libraries.minecraft.net/p/linux.jar"}}},
+         "extract":{"exclude":["META-INF/"]},"natives":{"linux":"natives-linux","osx":"natives-osx"},
+         "rules":[{"action":"allow"},{"action":"disallow","os":{"name":"osx"}}]},
+        {"name":"net.java.jinput:jinput-platform:2.0.5","natives":{"linux":"natives-linux"},
+         "downloads":{"classifiers":{"natives-linux":{"path":"q/linux.jar","sha1":"y","size":1,"url":"https://libraries.minecraft.net/q/linux.jar"}}}},
+        {"name":"oshi-project:oshi-core:1.1","rules":[{"action":"allow","os":{"name":"windows"}}],
+         "downloads":{"artifact":{"path":"o/oshi.jar","sha1":"o1","size":1,"url":"https://libraries.minecraft.net/o/oshi.jar"}}}]}"#;
+    #[test]
+    fn real_1_8_9_shape_parses_and_plans() {
+        let v = VersionJson::parse(OLD).unwrap();
+        assert!(v.java_version.is_none(), "old versions have no javaVersion: that means Java 8");
+        let p = plan(&v, &TargetEnv::android_arm64()).unwrap();
+        let paths: Vec<_> = p.files.iter().map(|f| f.rel_path.to_string_lossy().into_owned()).collect();
+        // client + netty. The LWJGL2 platform lib is skipped (Android supplies its own), the windows-only lib is filtered by rules,
+        // and the classifiers-only natives have no plain artifact so they are not planned.
+        assert_eq!(paths, ["versions/1.8.9/1.8.9.jar", "libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar"]);
+        assert_eq!(p.lwjgl_skipped, ["org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209"]);
+        assert_eq!(p.files[0].url, "https://launcher.mojang.com/v1/objects/c1/client.jar");
+    }
 }

@@ -26,8 +26,10 @@ pub enum Hosts {
     Only(Vec<String>),
 }
 
-const MOJANG_HOSTS: [&str; 5] = [
-    "piston-meta.mojang.com", "piston-data.mojang.com", "launchermeta.mojang.com", "libraries.minecraft.net", "resources.download.minecraft.net",
+// launcher.mojang.com still hosts the game jars of older versions (1.12.2, 1.8.9 and so on).
+const MOJANG_HOSTS: [&str; 6] = [
+    "piston-meta.mojang.com", "piston-data.mojang.com", "launcher.mojang.com", "launchermeta.mojang.com", "libraries.minecraft.net",
+    "resources.download.minecraft.net",
 ];
 
 fn host_of(url: &str) -> Option<(&str, &str)> {
@@ -65,6 +67,11 @@ pub struct InstallProgress { pub bytes_done: u64, pub bytes_total: u64, pub file
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Installed { pub id: String, pub java_major: u32, pub main_class: String, pub asset_index: String }
 
+/// Says which step failed, so a failure on a phone can be understood from the message alone.
+fn step<T>(what: &str, r: Result<T>) -> Result<T> {
+    r.map_err(|e| if matches!(e, Error::Cancelled) { e } else { Error::Other(format!("{what}: {e}")) })
+}
+
 struct Task { url: String, dest: PathBuf, sha1: Option<String>, size: u64 }
 
 fn opts<'a>(cfg: &Config, stop: &'a AtomicBool, cb: Option<&'a dyn Fn(Progress)>) -> Options<'a> {
@@ -88,8 +95,8 @@ pub fn install_version(
     // 1. Version JSON.
     let vdir = game_dir.join("versions").join(id);
     let json_path = vdir.join(format!("{id}.json"));
-    download(v.url, &json_path, &Checksum::Sha1(v.sha1.to_string()), &opts(cfg, &stop, None))?;
-    let ver = VersionJson::parse(&fs::read_to_string(&json_path).map_err(|e| Error::io(&json_path, e))?)?;
+    step("version file", download(v.url, &json_path, &Checksum::Sha1(v.sha1.to_string()), &opts(cfg, &stop, None)))?;
+    let ver = step("version file", VersionJson::parse(&fs::read_to_string(&json_path).map_err(|e| Error::io(&json_path, e))?))?;
     if ver.id != id { return Err(Error::Parse(format!("version file says {:?}, expected {id:?}", ver.id))); }
     if ver.inherits_from.is_some() { return Err(Error::Other("versions that build on another version are not supported by the vanilla installer".into())); }
     if !ver.downloads.contains_key("client") { return Err(Error::Other("this version has no client download".into())); }
@@ -99,19 +106,19 @@ pub fn install_version(
     cfg.hosts.check(&ai.url)?;
     safe_id(&ai.id)?;
     let ai_path = game_dir.join("assets/indexes").join(format!("{}.json", ai.id));
-    download(&ai.url, &ai_path, &checksum(&ai.sha1), &opts(cfg, &stop, None))?;
-    let objects = parse_index(&fs::read_to_string(&ai_path).map_err(|e| Error::io(&ai_path, e))?)?;
+    step("asset list", download(&ai.url, &ai_path, &checksum(&ai.sha1), &opts(cfg, &stop, None)))?;
+    let objects = step("asset list", parse_index(&fs::read_to_string(&ai_path).map_err(|e| Error::io(&ai_path, e))?))?;
 
     // 3. Everything else, as one list.
-    let p = plan(&ver, &TargetEnv::android_arm64())?;
+    let p = step("file list", plan(&ver, &TargetEnv::android_arm64()))?;
     let mut tasks: Vec<Task> = vec![];
     for f in p.files {
-        cfg.hosts.check(&f.url)?;
+        step("file list", cfg.hosts.check(&f.url))?;
         tasks.push(Task { url: f.url, dest: game_dir.join(&f.rel_path), sha1: f.sha1, size: f.size.unwrap_or(0) });
     }
     for o in &objects {
         let url = o.url_with(&cfg.resources_url);
-        cfg.hosts.check(&url)?;
+        step("asset list", cfg.hosts.check(&url))?;
         tasks.push(Task { url, dest: game_dir.join(o.rel_path()), sha1: Some(o.hash.clone()), size: o.size });
     }
     let total = InstallProgress { bytes_total: tasks.iter().map(|t| t.size).sum(), files_total: tasks.len() as u64, ..Default::default() };
@@ -147,6 +154,8 @@ pub fn install_version(
                     report();
                 }
                 Err(e) => {
+                    let name = t.dest.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    let e = step(&name, Err::<(), _>(e)).unwrap_err();
                     if let Ok(mut slot) = first_err.lock() { if slot.is_none() { *slot = Some(e); } }
                     stop.store(true, SeqCst);
                     break;
