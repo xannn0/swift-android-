@@ -1,5 +1,7 @@
 package dev.swift.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -7,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,11 +46,15 @@ fun KeyValue(key: String, value: String, valueColor: Color = SwiftColors.TextPri
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    val base = Modifier.height(34.dp)
-    val styled = if (selected) base.background(SwiftColors.Accent, shape)
-    else base.background(SwiftColors.CardRaised, shape).border(1.dp, SwiftColors.Border, shape)
-    Box(styled.clickableNoRipple(onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) Color.White else SwiftColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    val spec = tween<Color>(durationMillis = 180)
+    val fill by animateColorAsState(if (selected) SwiftColors.Accent else SwiftColors.CardRaised, spec, label = "chipFill")
+    val line by animateColorAsState(if (selected) SwiftColors.Accent else SwiftColors.Border, spec, label = "chipLine")
+    val text by animateColorAsState(if (selected) Color.White else SwiftColors.TextPrimary, spec, label = "chipText")
+    Box(
+        Modifier.height(34.dp).background(fill, shape).border(1.dp, line, shape).clickableNoRipple(onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
