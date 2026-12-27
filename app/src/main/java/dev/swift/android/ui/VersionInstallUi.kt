@@ -61,11 +61,10 @@ fun VersionInstallDialog(
                     done != null -> {
                         Text("Installed.", color = SwiftColors.TextPrimary, fontSize = 14.sp)
                         val need = done.javaMajor
-                        val have = if (need <= 8) 8 in runtimes else runtimes.any { it >= need }
+                        val pick = JavaPick.choose(need, runtimes)
                         KeyValue("Needs", "Java $need")
-                        if (have) Text("A compatible Java is installed.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-                        else if (need <= 8) Text("Java 8 isn't available in Swift yet, so this version can't run yet.", color = SwiftColors.Warning, fontSize = 13.sp)
-                        else Text("Install Java $need (or newer) in Settings > Game before launching.", color = SwiftColors.Warning, fontSize = 13.sp)
+                        KeyValue("Will use", pick.label())
+                        if (pick is JavaPick.Missing) Text(pick.reason, color = SwiftColors.Warning, fontSize = 13.sp)
                         Text("Launching isn't built yet.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
                     }
                     else -> Text(

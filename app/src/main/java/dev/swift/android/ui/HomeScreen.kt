@@ -28,6 +28,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     val account = prefs.selectedAccount()
     val ctx = LocalContext.current
     val installed = remember { NativeBridge.installedVersions(File(ctx.filesDir, "game").path) }
+    val runtimes = remember { NativeBridge.installedJavaMajors(File(ctx.filesDir, "runtimes").path) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -47,6 +48,9 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             }
             SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Download) }, title = "GAME") {
                 KeyValue("Version", when (installed.size) { 0 -> "None installed"; 1 -> installed[0].id; else -> "${installed[0].id} +${installed.size - 1}" })
+                installed.firstOrNull()?.let { v ->
+                    KeyValue("Java", JavaPick.choose(v.javaMajor, runtimes).label())
+                }
                 KeyValue("Mod loader", "None")
                 KeyValue("Downloads", "Idle")
             }
