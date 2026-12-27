@@ -18,6 +18,7 @@ swift-install = { path = "../swift-install" }
 serde.workspace = true
 serde_json.workspace = true
 jni.workspace = true
+libc = "0.2"
 
 [dev-dependencies]
 tempfile.workspace = true

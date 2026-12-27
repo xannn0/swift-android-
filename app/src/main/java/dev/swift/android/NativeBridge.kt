@@ -28,6 +28,7 @@ object NativeBridge {
     private external fun nativeCancelInstall(): String
     private external fun nativeInstallVersion(id: String, url: String, sha1: String, gameDir: String): String
     private external fun nativeInstalledVersions(gameDir: String): String
+    private external fun nativeRunJava(javaHome: String, args: String, log: String): String
     private external fun nativeCheckUpdate(releasesJson: String, current: String): String
     private external fun nativeDownloadUpdate(apkUrl: String, sha256Url: String, apkName: String, dest: String): String
 
@@ -136,4 +137,21 @@ object NativeBridge {
             if (out.has("ok")) null else out.optString("error", "install failed")
         } catch (e: Exception) { e.message ?: "install failed" }
     }
+
+    /** Folder of the installed runtime with this Java major, or null. */
+    fun runtimeHome(major: Int, runtimesDir: String): String? {
+        if (!isAvailable) return null
+        return try {
+            val arr = JSONObject(nativeListRuntimes(runtimesDir)).optJSONArray("ok") ?: return null
+            (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.getInt("java_major") == major }?.getString("path")
+        } catch (e: Exception) { null }
+    }
+
+    /**
+     * Starts Java in THIS process and blocks until it ends. Only call from the separate `:jvm` process
+     * (see JvmProbeService). Returns the JSON result; the Java output goes to [log].
+     */
+    fun runJava(javaHome: String, args: List<String>, log: String): String =
+        if (!isAvailable) JSONObject().put("error", "Native core not loaded: ${loadError ?: "unknown"}").toString()
+        else try { nativeRunJava(javaHome, args.joinToString("\n"), log) } catch (e: Throwable) { JSONObject().put("error", e.toString()).toString() }
 }

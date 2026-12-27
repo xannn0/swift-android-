@@ -84,7 +84,7 @@ pub fn install_runtime(java_major: u32, arch: &str, runtimes_dir: &str) -> Strin
         swift_runtime::install::install_entry(entry, std::path::Path::new(runtimes_dir), Some(&CANCEL), Some(&cb)).map_err(|e| e.to_string())
     })();
     RUNNING.store(false, SeqCst);
-    match out { Ok(r) => ok(json!({ "id": r.id, "java_major": r.java_major })), Err(e) => err(e) }
+    match out { Ok(r) => ok(json!({ "id": r.id, "java_major": r.java_major, "path": r.path.to_string_lossy() })), Err(e) => err(e) }
 }
 
 pub fn install_progress() -> String {
@@ -167,7 +167,7 @@ pub fn download_update(apk_url: &str, sha256_url: &str, apk_name: &str, dest: &s
 /// Runtimes directory -> `{ok: [{id, java_major}]}` (only complete, usable runtimes).
 pub fn list_runtimes(runtimes_dir: &str) -> String {
     let list: Vec<Value> = swift_runtime::discover(std::path::Path::new(runtimes_dir))
-        .into_iter().map(|r| json!({ "id": r.id, "java_major": r.java_major })).collect();
+        .into_iter().map(|r| json!({ "id": r.id, "java_major": r.java_major, "path": r.path.to_string_lossy() })).collect();
     ok(Value::Array(list))
 }
 

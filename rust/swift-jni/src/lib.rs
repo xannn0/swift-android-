@@ -1,6 +1,7 @@
 //! JNI entry points for `dev.swift.android.NativeBridge`.
 //! Keep this crate thin: all logic lives in `api` and the other crates.
 pub mod api;
+pub mod jvm;
 
 use jni::objects::{JClass, JString};
 use jni::sys::jstring;
@@ -89,4 +90,18 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallVersion(
 #[no_mangle]
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstalledVersions(mut env: JNIEnv, _c: JClass, game_dir: JString) -> jstring {
     guarded(&mut env, |e| { let d = arg(e, &game_dir)?; Ok(api::installed_versions(&d)) })
+}
+
+/// Starts the Java runtime at `java_home` with `args` (one per line) and blocks until it ends.
+/// Only call this from the throwaway `:jvm` process: see `jvm.rs`.
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeRunJava(mut env: JNIEnv, _c: JClass, java_home: JString, args: JString, log: JString) -> jstring {
+    guarded(&mut env, |e| {
+        let (home, args, log) = (arg(e, &java_home)?, arg(e, &args)?, arg(e, &log)?);
+        let args: Vec<String> = args.lines().filter(|l| !l.is_empty()).map(String::from).collect();
+        Ok(match jvm::run_java(std::path::Path::new(&home), &args, std::path::Path::new(&log)) {
+            Ok(code) => serde_json::json!({ "ok": { "exit": code } }),
+            Err(m) => serde_json::json!({ "error": m }),
+        }.to_string())
+    })
 }

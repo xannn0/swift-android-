@@ -96,6 +96,26 @@ private fun JavaRuntimeCard() {
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<NativeBridge.InstallProgress?>(null) }
     val supported = remember { Build.SUPPORTED_ABIS.contains("arm64-v8a") }
+    var testing by remember { mutableIntStateOf(0) }
+    var testOutput by remember { mutableStateOf<String?>(null) }
+    val log = remember { File(ctx.filesDir, "logs/java-test.log") }
+    LaunchedEffect(testing) {
+        if (testing == 0) return@LaunchedEffect
+        val done = dev.swift.android.JvmProbeService.resultFile(log)
+        var waited = 0
+        while (!done.exists() && waited < 120) { delay(500); waited++ }
+        val text = runCatching { log.readText() }.getOrDefault("").trim().takeLast(1800)
+        val verdict = when {
+            done.exists() -> runCatching { org.json.JSONObject(done.readText()) }.getOrNull()?.let { j ->
+                if (j.has("error")) "Could not start Java: ${j.getString("error")}"
+                else "Java finished with exit code ${j.getJSONObject("ok").getInt("exit")}."
+            } ?: "Java finished, but the result was unreadable."
+            text.contains("exit=") -> "Java finished."
+            else -> "Java stopped without reporting a result. What it printed is below."
+        }
+        testOutput = verdict + if (text.isNotEmpty()) "\n\n$text" else ""
+        testing = 0
+    }
 
     LaunchedEffect(state) {
         while (state == InstallState.Installing) { progress = NativeBridge.installProgress(); delay(250) }
@@ -120,7 +140,17 @@ private fun JavaRuntimeCard() {
                         M3Text("Java $major", color = SwiftColors.TextPrimary, fontSize = 14.sp)
                         M3Text("$runs · about $mb MB", color = SwiftColors.TextSecondary, fontSize = 12.sp)
                     }
-                    if (major in installed) M3Text("Installed", color = SwiftColors.Accent, fontSize = 13.sp)
+                    if (major in installed) {
+                        M3Text("Installed", color = SwiftColors.Accent, fontSize = 13.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Chip(if (testing == major) "Testing…" else "Test run", false) {
+                            if (testing == 0) {
+                                val home = NativeBridge.runtimeHome(major, dir)
+                                if (home == null) testOutput = "Runtime folder not found."
+                                else { testOutput = null; testing = major; dev.swift.android.JvmProbeService.start(ctx, home, log, listOf("-version")) }
+                            }
+                        }
+                    }
                     else Chip("Install", false) {
                         installing = major; state = InstallState.Installing; error = null; progress = null
                         Thread {
@@ -134,6 +164,11 @@ private fun JavaRuntimeCard() {
             }
         }
         if (state == InstallState.Failed && error != null) M3Text("Install failed: $error", color = SwiftColors.Error, fontSize = 13.sp)
+        testOutput?.let {
+            SwiftDivider()
+            M3Text("TEST RUN: java -version", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+            M3Text(it, color = SwiftColors.TextPrimary, fontSize = 12.sp)
+        }
         M3Text("Each download is checked against a pinned SHA-256 before it is installed.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
     }
 }
