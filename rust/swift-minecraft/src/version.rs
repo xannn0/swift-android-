@@ -56,6 +56,35 @@ pub struct VersionJson {
     pub java_version: Option<JavaVersion>,
     #[serde(rename = "inheritsFrom")]
     pub inherits_from: Option<String>,
+    /// Modern launch arguments (1.13+).
+    #[serde(default)]
+    pub arguments: Option<Arguments>,
+    /// Legacy launch arguments (before 1.13): one string, split on spaces.
+    #[serde(rename = "minecraftArguments")]
+    pub minecraft_arguments: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Arguments {
+    #[serde(default)] pub game: Vec<Arg>,
+    #[serde(default)] pub jvm: Vec<Arg>,
+}
+
+/// One entry of `arguments.game` / `arguments.jvm`: a plain string, or strings that apply only under rules.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Arg {
+    Plain(String),
+    Conditional { #[serde(default)] rules: Vec<Rule>, value: OneOrMany },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum OneOrMany { One(String), Many(Vec<String>) }
+impl OneOrMany {
+    pub fn to_vec(&self) -> Vec<String> { match self { OneOrMany::One(s) => vec![s.clone()], OneOrMany::Many(v) => v.clone() } }
 }
 
 impl VersionJson {
