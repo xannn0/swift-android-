@@ -1,0 +1,62 @@
+package dev.swift.android.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.swift.android.NativeBridge
+import kotlinx.coroutines.delay
+import java.io.File
+
+/**
+ * The files the game needs that Android lacks: LWJGL, OpenAL and the GL translators.
+ * Each download is pinned and hash-checked. Nothing here draws anything yet.
+ */
+@Composable
+fun ComponentsCard() {
+    val ctx = LocalContext.current
+    val dir = remember { File(ctx.filesDir, "components").path }
+    var list by remember { mutableStateOf(NativeBridge.components(dir)) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<NativeBridge.InstallProgress?>(null) }
+
+    LaunchedEffect(busy) { while (busy != null) { progress = NativeBridge.installProgress(); delay(250) } }
+
+    SwiftCard(Modifier.fillMaxWidth(), title = "GAME COMPONENTS") {
+        Text("Android builds of the graphics, input and sound libraries Minecraft needs. Required before the game can start.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+        list.forEachIndexed { i, c ->
+            if (i > 0) SwiftDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.label, color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                    val p = progress
+                    if (busy == c.id && p != null && p.total > 0)
+                        Text("${p.downloaded * 100 / p.total}%  ${p.downloaded / 1_000_000} / ${p.total / 1_000_000} MB", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                    else Text("about ${maxOf(1L, c.size / 1_000_000)} MB", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                }
+                when {
+                    c.installed -> Text("Installed", color = SwiftColors.Accent, fontSize = 13.sp)
+                    busy == c.id -> Chip("Cancel", false) { NativeBridge.cancelInstall() }
+                    else -> Chip("Install", false) {
+                        if (busy == null) {
+                            busy = c.id; error = null; progress = null
+                            Thread {
+                                val err = NativeBridge.installComponent(c.id, dir)
+                                list = NativeBridge.components(dir)
+                                error = if (err == "cancelled") null else err
+                                busy = null
+                            }.start()
+                        }
+                    }
+                }
+            }
+        }
+        error?.let { Text("Install failed: $it", color = SwiftColors.Error, fontSize = 13.sp) }
+        Text("Source: Zalith Launcher 2 (GPL-3.0), pinned to one commit and checked by SHA-256.", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+    }
+}

@@ -2,6 +2,7 @@
 //!
 //! Every file is checked against the SHA-1 Mojang publishes, downloads run in parallel, a half-finished install is
 //! never listed as installed (the marker file is written last), and every URL must be on an allowed host.
+pub mod components;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};

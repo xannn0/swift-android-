@@ -117,6 +117,39 @@ pub fn install_version(id: &str, url: &str, sha1: &str, game_dir: &str) -> Strin
     match out { Ok(i) => ok(json!({ "id": i.id, "java_major": i.java_major })), Err(e) => err(e) }
 }
 
+const COMPONENTS_JSON: &str = include_str!("../../../catalog/components.json");
+
+/// Components in the catalog and whether each is installed -> `{ok: [{id, label, size, installed}]}`.
+pub fn list_components(components_dir: &str) -> String {
+    let cat = match swift_install::components::Catalog::parse(COMPONENTS_JSON) { Ok(c) => c, Err(e) => return err(e) };
+    let dir = std::path::Path::new(components_dir);
+    ok(Value::Array(cat.components.iter().map(|c| json!({
+        "id": c.id, "label": c.label, "size": c.total_bytes(), "source": c.source,
+        "installed": swift_install::components::installed_path(dir, &c.id).is_some(),
+    })).collect()))
+}
+
+/// Blocking: download and install one catalog component. Shares progress and cancel with the other downloads.
+pub fn install_component(id: &str, components_dir: &str) -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    if RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_err() { return err("a download is already running"); }
+    CANCEL.store(false, SeqCst); DOWNLOADED.store(0, SeqCst); TOTAL.store(0, SeqCst); BPS.store(0, SeqCst);
+    FILES_DONE.store(0, SeqCst); FILES_TOTAL.store(0, SeqCst);
+    let start = std::time::Instant::now();
+    let out = (|| -> Result<std::path::PathBuf, String> {
+        let cat = swift_install::components::Catalog::parse(COMPONENTS_JSON).map_err(|e| e.to_string())?;
+        let comp = cat.get(id).ok_or_else(|| format!("unknown component {id}"))?;
+        let cb = |p: swift_install::components::Progress| {
+            DOWNLOADED.store(p.done, SeqCst); TOTAL.store(p.total, SeqCst);
+            BPS.store((p.done as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64, SeqCst);
+        };
+        swift_install::components::install(comp, std::path::Path::new(components_dir), Some(&CANCEL), Some(&cb)).map_err(|e| e.to_string())
+    })();
+    RUNNING.store(false, SeqCst);
+    match out { Ok(p) => ok(json!({ "id": id, "path": p.to_string_lossy() })), Err(e) => err(e) }
+}
+
 /// Versions that finished installing under `game_dir` -> `{ok: [{id, java_major}]}`.
 pub fn installed_versions(game_dir: &str) -> String {
     let list: Vec<Value> = swift_install::list_installed(std::path::Path::new(game_dir)).into_iter()
@@ -207,6 +240,15 @@ mod tests {
     #[test]
     fn runtimes_listing_handles_missing_dir() {
         assert_eq!(parse(&list_runtimes("/nonexistent/swift"))["ok"].as_array().unwrap().len(), 0);
+    }
+    #[test]
+    fn components_list_shows_the_catalog_as_not_installed() {
+        let _guard = serial();
+        let d = tempfile::tempdir().unwrap();
+        let v = parse(&list_components(d.path().to_str().unwrap()));
+        let all = v["ok"].as_array().unwrap();
+        assert!(all.iter().any(|c| c["id"] == "lwjgl-3.3.3") && all.iter().all(|c| c["installed"] == false));
+        assert!(parse(&install_component("nope", d.path().to_str().unwrap()))["error"].as_str().unwrap().contains("unknown component"));
     }
     fn parse(s: &str) -> Value { serde_json::from_str(s).unwrap() }
 

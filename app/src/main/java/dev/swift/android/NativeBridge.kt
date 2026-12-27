@@ -28,6 +28,8 @@ object NativeBridge {
     private external fun nativeCancelInstall(): String
     private external fun nativeInstallVersion(id: String, url: String, sha1: String, gameDir: String): String
     private external fun nativeInstalledVersions(gameDir: String): String
+    private external fun nativeListComponents(dir: String): String
+    private external fun nativeInstallComponent(id: String, dir: String): String
     private external fun nativeRunJava(javaHome: String, args: String, log: String): String
     private external fun nativeCheckUpdate(releasesJson: String, current: String): String
     private external fun nativeDownloadUpdate(apkUrl: String, sha256Url: String, apkName: String, dest: String): String
@@ -154,4 +156,23 @@ object NativeBridge {
     fun runJava(javaHome: String, args: List<String>, log: String): String =
         if (!isAvailable) JSONObject().put("error", "Native core not loaded: ${loadError ?: "unknown"}").toString()
         else try { nativeRunJava(javaHome, args.joinToString("\n"), log) } catch (e: Throwable) { JSONObject().put("error", e.toString()).toString() }
+
+    data class Component(val id: String, val label: String, val size: Long, val installed: Boolean)
+
+    fun components(dir: String): List<Component> {
+        if (!isAvailable) return emptyList()
+        return try {
+            val arr = JSONObject(nativeListComponents(dir)).optJSONArray("ok") ?: return emptyList()
+            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Component(o.getString("id"), o.getString("label"), o.getLong("size"), o.getBoolean("installed")) } }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    /** Blocking download + install of one component. Null on success, else an error message. */
+    fun installComponent(id: String, dir: String): String? {
+        if (!isAvailable) return "Native core not loaded: ${loadError ?: "unknown"}"
+        return try {
+            val o = JSONObject(nativeInstallComponent(id, dir))
+            if (o.has("error")) o.getString("error") else null
+        } catch (e: Exception) { e.message ?: "install failed" }
+    }
 }

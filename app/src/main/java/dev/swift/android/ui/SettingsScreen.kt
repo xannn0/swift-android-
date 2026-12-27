@@ -29,7 +29,10 @@ fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.Upd
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap.card)) {
         when (tab) {
             SettingsTab.Game -> GameSettings(prefs)
-            SettingsTab.Renderer -> PendingCard("Renderer, resolution scale, refresh rate and Vulkan driver options need the rendering layer (phase 6).")
+            SettingsTab.Renderer -> {
+                ComponentsCard()
+                PendingCard("Renderer choice, resolution scale, refresh rate and Vulkan driver options need the rendering layer. Not built yet.")
+            }
             SettingsTab.Controls -> PendingCard("Touch controls, virtual mouse and keyboard shortcuts need the input layer. Not built yet.")
             SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
             SettingsTab.Launcher -> {

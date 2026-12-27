@@ -105,3 +105,13 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeRunJava(mut env
         }.to_string())
     })
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListComponents(mut env: JNIEnv, _c: JClass, dir: JString) -> jstring {
+    guarded(&mut env, |e| { let d = arg(e, &dir)?; Ok(api::list_components(&d)) })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallComponent(mut env: JNIEnv, _c: JClass, id: JString, dir: JString) -> jstring {
+    guarded(&mut env, |e| { let (i, d) = (arg(e, &id)?, arg(e, &dir)?); Ok(api::install_component(&i, &d)) })
+}

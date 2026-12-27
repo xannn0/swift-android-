@@ -1,0 +1,155 @@
+{
+  "components": [
+    {
+      "id": "lwjgl-3.3.3",
+      "label": "LWJGL 3.3.3 for Android",
+      "source": "Built by the Zalith Launcher 2 project (GPL-3.0) at commit 8b4ce4466a73. LWJGL itself is BSD-3-Clause, OpenAL Soft is LGPL-2.0, gl4es is MIT. Pinned by SHA-256.",
+      "items": [
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl.jar",
+          "sha256": "4210729d04c0f0218c053fffd2a95845937135484f6b4cb0ae25a6eceb4e83a3",
+          "size": 793777
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-3.3.3-merged-modules.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-3.3.3-merged-modules.jar",
+          "sha256": "a207df7018110cb5f3982a0b88147e81ece53df555bad4478bf154a06f721fc4",
+          "size": 1130881
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-freetype.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-freetype.jar",
+          "sha256": "5c4e2ff87fa4faf5c55d9922fffec62faf449ad2733000951ab9c17da0d3adf8",
+          "size": 451815
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-lwjglx.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-lwjglx.jar",
+          "sha256": "7346cb92ce8668c314dd4d751057fc3b4fbc4c3111973cbc3e8ec50166b111c9",
+          "size": 237333
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-nanovg.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-nanovg.jar",
+          "sha256": "a76270407fe11569eb83cb3e644d05efed7a5595e0a7cd0a2743d46ba83177e4",
+          "size": 126928
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-openal.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-openal.jar",
+          "sha256": "5cba886d84d7fe79c411c2711fcec24ac06419b6838d442cfd6c6758803db584",
+          "size": 109538
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-shaderc.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-shaderc.jar",
+          "sha256": "d2fb00df0697c5fa85b0c877a2bbe61f99d2d1caf245a035188f01f9f84b5c60",
+          "size": 24400
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-spvc.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-spvc.jar",
+          "sha256": "e5e5ded01b5fe2f8c1fcf189ea4242ffd23416de268b85337d134e86644a4224",
+          "size": 127690
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-stb.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-stb.jar",
+          "sha256": "7da67c67d9674daf94248d857f15b82fa07bb9d91b006ede7eb9447de6af78be",
+          "size": 115903
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-tinyfd.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-tinyfd.jar",
+          "sha256": "a8a07d746a9f5bc16ba3102a5665c47c315f9846c404e7259f6b76bea4492aed",
+          "size": 7711
+        },
+        {
+          "kind": "file",
+          "dest": "jars/lwjgl-vma.jar",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/assets/app_runtime/lwjgl/3.3.3/lwjgl-vma.jar",
+          "sha256": "0d97d3dd96031873630f5c200c986dcc7aeff7654f8d524884689e74d1522018",
+          "size": 98286
+        },
+        {
+          "kind": "zip",
+          "prefix": "assets/app_runtime/lwjgl/3.3.3/natives/arm64-v8a/",
+          "dest": "natives",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/libs/lwjgl-3.3.3-natives-release.aar",
+          "sha256": "ec26f2008e5c4b73605d5f401e8f3df8f4e0eb74d2e66fbba7d349a1f530552f",
+          "size": 16269860
+        }
+      ]
+    },
+    {
+      "id": "openal-soft",
+      "label": "OpenAL Soft (sound)",
+      "source": "Built by the Zalith Launcher 2 project (GPL-3.0) at commit 8b4ce4466a73. LWJGL itself is BSD-3-Clause, OpenAL Soft is LGPL-2.0, gl4es is MIT. Pinned by SHA-256.",
+      "items": [
+        {
+          "kind": "zip",
+          "prefix": "jni/arm64-v8a/",
+          "dest": "lib",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/libs/openal-soft-release.aar",
+          "sha256": "424947ee10e26b76a3aff6769e6a74fa4fb11b556183997b270f8278e7d3532c",
+          "size": 3620056
+        }
+      ]
+    },
+    {
+      "id": "gl4es-114",
+      "label": "gl4es 1.1.4 (OpenGL to OpenGL ES)",
+      "source": "Built by the Zalith Launcher 2 project (GPL-3.0) at commit 8b4ce4466a73. LWJGL itself is BSD-3-Clause, OpenAL Soft is LGPL-2.0, gl4es is MIT. Pinned by SHA-256.",
+      "items": [
+        {
+          "kind": "file",
+          "dest": "lib/libgl4es_114.so",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/src/main/jniLibs/arm64-v8a/libgl4es_114.so",
+          "sha256": "3dbcc87baae1436f2affb923eda053d7e256f0aa032654452e2b2092566f6b24",
+          "size": 2649480
+        }
+      ]
+    },
+    {
+      "id": "ng-gl4es",
+      "label": "NG-GL4ES (OpenGL to OpenGL ES)",
+      "source": "Built by the Zalith Launcher 2 project (GPL-3.0) at commit 8b4ce4466a73. LWJGL itself is BSD-3-Clause, OpenAL Soft is LGPL-2.0, gl4es is MIT. Pinned by SHA-256.",
+      "items": [
+        {
+          "kind": "zip",
+          "prefix": "jni/arm64-v8a/",
+          "dest": "lib",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/libs/NG-GL4ES-release.aar",
+          "sha256": "de38c0d5e45fda8d1a4f4ececd357ade0e7b821465aa8ef0e233b964e8a53924",
+          "size": 9272139
+        }
+      ]
+    },
+    {
+      "id": "mobileglues",
+      "label": "MobileGlues (OpenGL to OpenGL ES)",
+      "source": "Built by the Zalith Launcher 2 project (GPL-3.0) at commit 8b4ce4466a73. LWJGL itself is BSD-3-Clause, OpenAL Soft is LGPL-2.0, gl4es is MIT. Pinned by SHA-256.",
+      "items": [
+        {
+          "kind": "zip",
+          "prefix": "jni/arm64-v8a/",
+          "dest": "lib",
+          "url": "https://raw.githubusercontent.com/ZalithLauncher/ZalithLauncher2/8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f/ZalithLauncher/libs/MobileGlues-release.aar",
+          "sha256": "6ca24a8afd5312b4337f42e5d0922982c7462c827b171176c772179be961661e",
+          "size": 8521952
+        }
+      ]
+    }
+  ]
+}
