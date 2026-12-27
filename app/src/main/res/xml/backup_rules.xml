@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: back up only Swift's own settings file (accounts, profile, memory).
+     Never the game files, runtimes or components: they are large and can be downloaded again. -->
+<full-backup-content>
+    <include domain="sharedpref" path="swift.xml" />
+</full-backup-content>

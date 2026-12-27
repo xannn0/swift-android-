@@ -24,6 +24,10 @@ Releases are on the Releases page; the current ones are pre-releases because **M
 
 Rust host tests: `cd rust && cargo test --workspace`.
 
+## Your data
+
+Accounts, the selected account, the performance profile and the memory setting live in the app's private settings file. They survive closing the app and updating it (updates install over the old version, signed with the same key). Only that file is included in Android backup; game files, runtimes and components are not. Future Microsoft tokens will be stored separately and excluded from backup.
+
 ## What the UI deliberately does not show
 
 Settings lists only options that are wired to real behaviour. Anything not built says so ("Not built yet") instead of showing a dead control.
