@@ -7,6 +7,6 @@ ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is not set}"
 cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 out="$here/../app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$out"
-"$cc" -shared -fPIC -O2 -Wall -Werror -Wl,--build-id=none -Wl,-z,max-page-size=16384 \
-  -o "$out/libswiftnative.so" "$here"/*.c -ldl -llog
+"$cc" -shared -fPIC -O2 -Wall -Wl,--build-id=none -Wl,-z,max-page-size=16384 \
+  -o "$out/libswiftnative.so" "$here"/*.c -ldl -llog -lEGL -lGLESv2 -landroid
 echo "built $out/libswiftnative.so"

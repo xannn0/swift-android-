@@ -56,6 +56,19 @@ fun ComponentsCard() {
                 }
             }
         }
+        list.firstOrNull { it.id == "gl4es-114" && it.installed }?.let {
+            SwiftDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Render test", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                    Text("Opens a window, starts OpenGL and draws one blue frame. Shows each step's result.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                }
+                Chip("Run", false) {
+                    ctx.startActivity(android.content.Intent(ctx, dev.swift.android.RenderTestActivity::class.java)
+                        .putExtra(dev.swift.android.RenderTestActivity.GL4ES, File(dir, "gl4es-114/lib/libgl4es_114.so").path))
+                }
+            }
+        }
         error?.let { Text("Install failed: $it", color = SwiftColors.Error, fontSize = 13.sp) }
         Text("Source: Zalith Launcher 2 (GPL-3.0), pinned to one commit and checked by SHA-256.", color = SwiftColors.TextSecondary, fontSize = 11.sp)
     }
