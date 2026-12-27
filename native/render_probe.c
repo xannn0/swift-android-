@@ -23,7 +23,15 @@ typedef void (*ClearColor)(float, float, float, float);
 typedef void (*Clear)(unsigned int);
 typedef void *(*ProcLoader)(const char *);
 typedef void (*SetGetProc)(ProcLoader);
-typedef void (*Init)(void);
+
+static EGLDisplay g_dpy; static EGLSurface g_surf;
+// gl4es asks for the size of the main framebuffer; answer from the real surface.
+static void fb_size(int *w, int *h) {
+    EGLint a = 0, b = 0;
+    if (!eglQuerySurface(g_dpy, g_surf, EGL_WIDTH, &a) || !eglQuerySurface(g_dpy, g_surf, EGL_HEIGHT, &b)) { a = 0; b = 0; }
+    *w = a; *h = b;
+}
+typedef void (*SetFbSize)(void (*)(int *, int *));
 
 static const char *str(const unsigned char *s) { return s ? (const char *)s : "(null)"; }
 
@@ -53,16 +61,18 @@ static void run(ANativeWindow *win, const char *gl4es, char *out) {
 
     void *h = dlopen(gl4es, RTLD_NOW | RTLD_GLOBAL);
     if (!h) { say(out, "FAIL gl4es: %s\n", dlerror()); return; }
+    g_dpy = dpy; g_surf = surf;
+    // This gl4es build has no explicit init: it starts on the first OpenGL call, with the EGL context current.
     SetGetProc setproc = (SetGetProc)dlsym(h, "set_getprocaddress");
-    Init init = (Init)dlsym(h, "initialize_gl4es");
-    if (!setproc || !init) { say(out, "FAIL gl4es: missing set_getprocaddress/initialize_gl4es\n"); return; }
-    setproc((ProcLoader)eglGetProcAddress);
-    init();
+    SetFbSize setfb = (SetFbSize)dlsym(h, "set_getmainfbsize");
+    if (setproc) setproc((ProcLoader)eglGetProcAddress);
+    if (setfb) setfb(fb_size);
+    say(out, "OK   gl4es loaded (%s%s)\n", setproc ? "proc loader set" : "no proc loader hook", setfb ? ", framebuffer size hook set" : "");
     GetString gs = (GetString)dlsym(h, "glGetString");
     ClearColor cc = (ClearColor)dlsym(h, "glClearColor");
     Clear cl = (Clear)dlsym(h, "glClear");
     if (!gs || !cc || !cl) { say(out, "FAIL gl4es: OpenGL functions not found\n"); return; }
-    say(out, "OK   gl4es initialised\n     OpenGL %s\n     %s\n", str(gs(GL_VERSION)), str(gs(GL_RENDERER)));
+    say(out, "OK   gl4es answers\n     OpenGL %s\n     %s\n", str(gs(GL_VERSION)), str(gs(GL_RENDERER)));
     cc(0.08f, 0.39f, 1.0f, 1.0f);
     cl(GL_COLOR_BUFFER_BIT);
     if (eglSwapBuffers(dpy, surf)) say(out, "OK   drew a frame through gl4es (the screen should be blue)\n");

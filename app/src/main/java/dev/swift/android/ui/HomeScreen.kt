@@ -34,7 +34,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Gap.card),
         ) {
-            SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Accounts) }, title = "ACCOUNT") {
+            SwiftCard(Modifier.fillMaxWidth().pressScale { onNavigate(Section.Accounts) }, title = "ACCOUNT") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(40.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
                         Text((account?.name?.take(1) ?: "?").uppercase(), color = SwiftColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
@@ -46,7 +46,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                     }
                 }
             }
-            SwiftCard(Modifier.fillMaxWidth().clickableNoRipple { onNavigate(Section.Download) }, title = "GAME") {
+            SwiftCard(Modifier.fillMaxWidth().pressScale { onNavigate(Section.Download) }, title = "GAME") {
                 KeyValue("Version", when (installed.size) { 0 -> "None installed"; 1 -> installed[0].id; else -> "${installed[0].id} +${installed.size - 1}" })
                 installed.firstOrNull()?.let { v ->
                     KeyValue("Java", JavaPick.choose(v.javaMajor, runtimes).label())
