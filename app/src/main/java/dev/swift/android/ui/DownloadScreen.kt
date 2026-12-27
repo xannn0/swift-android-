@@ -114,7 +114,7 @@ private fun GameList() {
                 items(shown, key = { it.id }) { v ->
                     Row(
                         Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(14.dp)).border(1.dp, SwiftColors.Border, RoundedCornerShape(14.dp))
-                            .clickableNoRipple { target = v }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            .pressScale { target = v }.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {

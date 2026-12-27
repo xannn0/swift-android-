@@ -64,7 +64,25 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = SwiftColors.Disabled, letterSpacing = 4.sp) }
             Spacer(Modifier.height(8.dp))
-            Text("Launching isn't implemented yet.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(4.dp))
+            val version = installed.firstOrNull()
+            val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Ready("Account", account != null, account?.name ?: "Add one in Accounts")
+                Ready("Game version", version != null, version?.id ?: "Install one in Download")
+                Ready("Java", pick is JavaPick.Use, if (pick is JavaPick.Use) "Java ${pick.major}" else if (version == null) "Needs a version" else "Install it in Settings")
+                Ready("Launch engine", false, "Not built yet")
+            }
         }
+    }
+}
+
+/** One line of the pre-launch checklist: a dot, what it is, and its real state. */
+@Composable
+private fun Ready(label: String, ok: Boolean, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(8.dp).background(if (ok) SwiftColors.Accent else SwiftColors.Warning, CircleShape))
+        Text(label, color = SwiftColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(detail, color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
     }
 }
