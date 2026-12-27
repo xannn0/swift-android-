@@ -34,6 +34,7 @@ fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.Upd
             SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
             SettingsTab.Launcher -> {
                 LauncherSettings(update, onOpenUpdate)
+                NativeLayerCard()
                 PendingCard("Language and log options arrive with the Rust settings bridge (phase 3).")
             }
         }

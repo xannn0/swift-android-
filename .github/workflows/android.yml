@@ -19,6 +19,8 @@ jobs:
       - name: Build native core
         working-directory: rust
         run: cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release -p swift-jni
+      - name: Build C layer
+        run: native/build.sh
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.10.2" }
       - run: gradle :app:assembleDebug --no-daemon
