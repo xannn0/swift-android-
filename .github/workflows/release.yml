@@ -66,4 +66,11 @@ jobs:
       - name: Publish GitHub release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Swift Android ${TAG}" --notes-file "docs/releases/${TAG}.md" --prerelease
+          # GitHub occasionally fails an upload. Retry, removing any half-made release first.
+          for attempt in 1 2 3; do
+            if gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Swift Android ${TAG}" --notes-file "docs/releases/${TAG}.md" --prerelease; then exit 0; fi
+            echo "publish attempt $attempt failed"
+            gh release delete "$TAG" --yes 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
