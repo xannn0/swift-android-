@@ -1,0 +1,14 @@
+[package]
+name = "swift-content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swift-core = { path = "../swift-core" }
+swift-downloader = { path = "../swift-downloader" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

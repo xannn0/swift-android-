@@ -15,6 +15,7 @@ swift-minecraft = { path = "../swift-minecraft" }
 swift-downloader = { path = "../swift-downloader" }
 swift-runtime = { path = "../swift-runtime" }
 swift-install = { path = "../swift-install" }
+swift-content = { path = "../swift-content" }
 serde.workspace = true
 serde_json.workspace = true
 jni.workspace = true

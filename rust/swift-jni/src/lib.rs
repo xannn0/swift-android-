@@ -115,3 +115,32 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeListComponents(
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallComponent(mut env: JNIEnv, _c: JClass, id: JString, dir: JString) -> jstring {
     guarded(&mut env, |e| { let (i, d) = (arg(e, &id)?, arg(e, &dir)?); Ok(api::install_component(&i, &d)) })
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentSearchUrl(mut env: JNIEnv, _c: JClass, q: JString, kind: JString, mc: JString, loader: JString, offset: jni::sys::jint) -> jstring {
+    guarded(&mut env, |e| { let (q, k, m, l) = (arg(e, &q)?, arg(e, &kind)?, arg(e, &mc)?, arg(e, &loader)?); Ok(api::content_search_url(&q, &k, &m, &l, offset.max(0) as u32)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentVersionsUrl(mut env: JNIEnv, _c: JClass, id: JString, mc: JString, loader: JString, kind: JString) -> jstring {
+    guarded(&mut env, |e| { let (i, m, l, k) = (arg(e, &id)?, arg(e, &mc)?, arg(e, &loader)?, arg(e, &kind)?); Ok(api::content_versions_url(&i, &m, &l, &k)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentParseSearch(mut env: JNIEnv, _c: JClass, body: JString) -> jstring {
+    guarded(&mut env, |e| { let b = arg(e, &body)?; Ok(api::content_parse_search(&b)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentPick(mut env: JNIEnv, _c: JClass, body: JString, kind: JString) -> jstring {
+    guarded(&mut env, |e| { let (b, k) = (arg(e, &body)?, arg(e, &kind)?); Ok(api::content_pick(&b, &k)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentInstall(mut env: JNIEnv, _c: JClass, kind: JString, url: JString, filename: JString, sha512: JString, size: jni::sys::jlong, dir: JString) -> jstring {
+    guarded(&mut env, |e| { let (k, u, f, h, d) = (arg(e, &kind)?, arg(e, &url)?, arg(e, &filename)?, arg(e, &sha512)?, arg(e, &dir)?); Ok(api::content_install(&k, &u, &f, &h, size.max(0) as u64, &d)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentList(mut env: JNIEnv, _c: JClass, dir: JString) -> jstring {
+    guarded(&mut env, |e| { let d = arg(e, &dir)?; Ok(api::content_list(&d)) })
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeContentRemove(mut env: JNIEnv, _c: JClass, dir: JString, name: JString) -> jstring {
+    guarded(&mut env, |e| { let (d, n) = (arg(e, &dir)?, arg(e, &name)?); Ok(api::content_remove(&d, &n)) })
+}

@@ -25,6 +25,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("update_releases", "") ?: ""
         set(v) = sp.edit().putString("update_releases", v).apply()
 
+    /** Mod loader chosen in Download > Mod ("fabric", "quilt", "forge", "neoforge"). */
+    var contentLoader: String
+        get() = sp.getString("content_loader", "fabric") ?: "fabric"
+        set(v) = sp.edit().putString("content_loader", v).apply()
+
     fun accounts(): List<Account> = try {
         val arr = org.json.JSONArray(sp.getString("accounts", "[]"))
         (0 until arr.length()).map { val o = arr.getJSONObject(it); Account(o.getString("id"), o.getString("name"), o.getString("kind")) }

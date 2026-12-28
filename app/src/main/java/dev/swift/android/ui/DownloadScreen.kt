@@ -36,9 +36,10 @@ import java.io.File
 fun DownloadScreen(tab: DownloadTab) {
     when (tab) {
         DownloadTab.Game -> GameList()
-        DownloadTab.Modpack -> PendingCard("Modpack search (Modrinth and CurseForge) needs the install engine and mod-loader support. Not built yet.")
-        DownloadTab.Mod -> PendingCard("Mod search and install (Modrinth and CurseForge) needs an installed game version and a mod loader first. Not built yet.")
-        DownloadTab.ResourcePack -> PendingCard("Resource pack downloads need game instances to install into. Not built yet.")
+        DownloadTab.Modpack -> PendingCard("Modpacks (.mrpack) need mod loader installs (Fabric, Forge) to work. Not built yet. Mods, resource packs and shader packs already install into a profile.")
+        DownloadTab.Mod -> ContentScreen("mod")
+        DownloadTab.ResourcePack -> ContentScreen("resourcepack")
+        DownloadTab.ShaderPack -> ContentScreen("shader")
         DownloadTab.Saves -> PendingCard("World management needs game instances. Not built yet.")
     }
 }

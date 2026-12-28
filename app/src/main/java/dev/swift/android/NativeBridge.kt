@@ -30,6 +30,13 @@ object NativeBridge {
     private external fun nativeInstalledVersions(gameDir: String): String
     private external fun nativeListComponents(dir: String): String
     private external fun nativeInstallComponent(id: String, dir: String): String
+    private external fun nativeContentSearchUrl(q: String, kind: String, mc: String, loader: String, offset: Int): String
+    private external fun nativeContentVersionsUrl(id: String, mc: String, loader: String, kind: String): String
+    private external fun nativeContentParseSearch(body: String): String
+    private external fun nativeContentPick(body: String, kind: String): String
+    private external fun nativeContentInstall(kind: String, url: String, filename: String, sha512: String, size: Long, dir: String): String
+    private external fun nativeContentList(dir: String): String
+    private external fun nativeContentRemove(dir: String, name: String): String
     private external fun nativeRunJava(javaHome: String, args: String, log: String): String
     private external fun nativeCheckUpdate(releasesJson: String, current: String): String
     private external fun nativeDownloadUpdate(apkUrl: String, sha256Url: String, apkName: String, dest: String): String
@@ -175,4 +182,39 @@ object NativeBridge {
             if (o.has("error")) o.getString("error") else null
         } catch (e: Exception) { e.message ?: "install failed" }
     }
+
+    // ---- Modrinth content. Each returns the "ok" value, or throws with the error text. ----
+    private fun okOf(json: String): Any {
+        val o = JSONObject(json)
+        if (o.has("error")) throw java.io.IOException(o.getString("error"))
+        return o.get("ok")
+    }
+    private fun need(): Unit { if (!isAvailable) throw java.io.IOException("Native core not loaded: ${loadError ?: "unknown"}") }
+
+    data class ContentHit(val id: String, val title: String, val description: String, val author: String, val downloads: Long)
+    data class ContentPick(val version: String, val url: String, val filename: String, val sha512: String, val size: Long)
+    data class ContentFile(val name: String, val size: Long)
+
+    fun contentSearchUrl(query: String, kind: String, mc: String, loader: String, offset: Int): String { need(); return okOf(nativeContentSearchUrl(query, kind, mc, loader, offset)) as String }
+    fun contentVersionsUrl(id: String, mc: String, loader: String, kind: String): String { need(); return okOf(nativeContentVersionsUrl(id, mc, loader, kind)) as String }
+    fun contentParseSearch(body: String): List<ContentHit> {
+        need()
+        val a = okOf(nativeContentParseSearch(body)) as org.json.JSONArray
+        return (0 until a.length()).map { a.getJSONObject(it).let { o -> ContentHit(o.getString("id"), o.getString("title"), o.optString("description"), o.optString("author"), o.optLong("downloads")) } }
+    }
+    fun contentPick(body: String, kind: String): ContentPick {
+        need()
+        val o = okOf(nativeContentPick(body, kind)) as JSONObject
+        return ContentPick(o.getString("version"), o.getString("url"), o.getString("filename"), o.getString("sha512"), o.getLong("size"))
+    }
+    /** Blocking. Progress shows through [installProgress]. */
+    fun contentInstall(kind: String, p: ContentPick, dir: String) { need(); okOf(nativeContentInstall(kind, p.url, p.filename, p.sha512, p.size, dir)) }
+    fun contentList(dir: String): List<ContentFile> {
+        if (!isAvailable) return emptyList()
+        return try {
+            val a = okOf(nativeContentList(dir)) as org.json.JSONArray
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> ContentFile(o.getString("name"), o.getLong("size")) } }
+        } catch (e: Exception) { emptyList() }
+    }
+    fun contentRemove(dir: String, name: String) { need(); okOf(nativeContentRemove(dir, name)) }
 }

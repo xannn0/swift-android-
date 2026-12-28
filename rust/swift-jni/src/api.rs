@@ -150,6 +150,52 @@ pub fn install_component(id: &str, components_dir: &str) -> String {
     match out { Ok(p) => ok(json!({ "id": id, "path": p.to_string_lossy() })), Err(e) => err(e) }
 }
 
+// ---- Modrinth content (mods, resource packs, shader packs) ----
+
+fn content_kind(k: &str) -> Result<swift_content::Kind, String> { swift_content::Kind::parse(k).ok_or_else(|| format!("unknown content type {k}")) }
+fn opt(s: &str) -> Option<&str> { if s.is_empty() { None } else { Some(s) } }
+
+pub fn content_search_url(query: &str, kind: &str, mc: &str, loader: &str, offset: u32) -> String {
+    match content_kind(kind).and_then(|k| swift_content::search_url(query, k, opt(mc), opt(loader), offset).map_err(|e| e.to_string())) { Ok(u) => ok(json!(u)), Err(e) => err(e) }
+}
+pub fn content_versions_url(id: &str, mc: &str, loader: &str, kind: &str) -> String {
+    match content_kind(kind).and_then(|k| swift_content::versions_url(id, mc, opt(loader), k).map_err(|e| e.to_string())) { Ok(u) => ok(json!(u)), Err(e) => err(e) }
+}
+pub fn content_parse_search(body: &str) -> String {
+    match swift_content::parse_search(body) {
+        Ok(h) => ok(Value::Array(h.iter().map(|h| json!({ "id": h.id, "title": h.title, "description": h.description, "author": h.author, "downloads": h.downloads })).collect())),
+        Err(e) => err(e),
+    }
+}
+pub fn content_pick(body: &str, kind: &str) -> String {
+    match content_kind(kind).and_then(|k| swift_content::pick(body, k).map_err(|e| e.to_string())) {
+        Ok(p) => ok(json!({ "version": p.version_name, "url": p.url, "filename": p.filename, "sha512": p.sha512, "size": p.size })),
+        Err(e) => err(e),
+    }
+}
+/// Blocking download of one picked file into `dir`. Shares progress and cancel with the other downloads.
+pub fn content_install(kind: &str, url: &str, filename: &str, sha512: &str, size: u64, dir: &str) -> String {
+    use std::sync::atomic::Ordering::SeqCst;
+    use install_state::*;
+    if RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_err() { return err("a download is already running"); }
+    CANCEL.store(false, SeqCst); DOWNLOADED.store(0, SeqCst); TOTAL.store(size, SeqCst); BPS.store(0, SeqCst);
+    FILES_DONE.store(0, SeqCst); FILES_TOTAL.store(1, SeqCst);
+    let start = std::time::Instant::now();
+    let out = content_kind(kind).and_then(|k| {
+        let pick = swift_content::Pick { version_name: String::new(), url: url.into(), filename: filename.into(), sha512: sha512.into(), size };
+        let cb = |done: u64, total: u64| { DOWNLOADED.store(done, SeqCst); TOTAL.store(total, SeqCst); BPS.store((done as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64, SeqCst); };
+        swift_content::install(&pick, k, std::path::Path::new(dir), Some(&CANCEL), Some(&cb)).map_err(|e| e.to_string())
+    });
+    RUNNING.store(false, SeqCst);
+    match out { Ok(()) => ok(json!({ "filename": filename })), Err(e) => err(e) }
+}
+pub fn content_list(dir: &str) -> String {
+    ok(Value::Array(swift_content::list(std::path::Path::new(dir)).iter().map(|e| json!({ "name": e.name, "size": e.size })).collect()))
+}
+pub fn content_remove(dir: &str, name: &str) -> String {
+    match swift_content::remove(std::path::Path::new(dir), name) { Ok(()) => ok(json!(true)), Err(e) => err(e) }
+}
+
 /// Versions that finished installing under `game_dir` -> `{ok: [{id, java_major}]}`.
 pub fn installed_versions(game_dir: &str) -> String {
     let list: Vec<Value> = swift_install::list_installed(std::path::Path::new(game_dir)).into_iter()
@@ -249,6 +295,20 @@ mod tests {
         let all = v["ok"].as_array().unwrap();
         assert!(all.iter().any(|c| c["id"] == "lwjgl-3.3.3") && all.iter().all(|c| c["installed"] == false));
         assert!(parse(&install_component("nope", d.path().to_str().unwrap()))["error"].as_str().unwrap().contains("unknown component"));
+    }
+    #[test]
+    fn content_calls_return_urls_and_reject_bad_input() {
+        let _guard = serial();
+        let u = parse(&content_search_url("sodium", "mod", "1.21.4", "fabric", 0));
+        assert!(u["ok"].as_str().unwrap().starts_with("https://api.modrinth.com/v2/search?query=sodium"));
+        assert!(parse(&content_search_url("x", "virus", "", "", 0))["error"].as_str().unwrap().contains("unknown content type"));
+        assert!(parse(&content_pick("[]", "mod"))["error"].is_string());
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().to_str().unwrap();
+        assert_eq!(parse(&content_list(p))["ok"].as_array().unwrap().len(), 0);
+        assert!(parse(&content_remove(p, "../x"))["error"].is_string());
+        let bad = content_install("mod", "https://evil.example/a.jar", "a.jar", &"a".repeat(128), 1, p);
+        assert!(parse(&bad)["error"].is_string());
     }
     fn parse(s: &str) -> Value { serde_json::from_str(s).unwrap() }
 

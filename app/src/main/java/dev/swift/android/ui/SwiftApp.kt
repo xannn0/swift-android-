@@ -39,6 +39,7 @@ enum class DownloadTab(val label: String, val icon: ImageVector) {
     Modpack("Modpack", Icons.Filled.List),
     Mod("Mod", Icons.Filled.Build),
     ResourcePack("Resource Pack", Icons.Filled.Face),
+    ShaderPack("Shader Pack", Icons.Filled.Create),
     Saves("Saves", Icons.Filled.Star),
 }
 

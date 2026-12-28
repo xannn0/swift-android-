@@ -15,12 +15,18 @@ Releases are on the Releases page; the current ones are pre-releases because **M
 | Download > Game: Mojang's live version list | Verified on a phone |
 | Offline accounts (stored locally) | Built, used on a phone |
 | Update check (GitHub releases) | Verified on a phone: the button appears for a newer release |
-| Update download and install | Fixed in 0.2.2 (HTTPS had no trusted certificates). **Not yet verified on a phone** |
-| Install a Minecraft version (client, libraries, assets, SHA-1 checked, parallel, resumable) | Host-tested against a local server (12 tests). **Not yet verified on a phone or against Mojang's real servers** |
-| Java runtimes 17, 21, 25 (Zalith's builds, commit-pinned, SHA-256 checked) | Host-tested with the real archives. Download path **not yet verified on a phone**. Java 8 not offered (pack200 archive needs an `unpack200` step) |
+| Update download and install | Verified on a phone |
+| Install a Minecraft version (client, libraries, assets, SHA-1 checked, parallel, resumable) | Verified on a phone (1.8.9, 1.21.4). Old versions needed `launcher.mojang.com`, fixed in 0.3.1 |
+| Java runtimes 17, 21, 25 (Zalith's builds, commit-pinned, SHA-256 checked) | Verified on a phone: Java 21 starts and prints its version (Settings > Game > Test run). Java 8 not offered (pack200 archive needs an `unpack200` step) |
+| Automatic Java choice per version | Built (0.3.3). Versions needing Java 8 say so |
+| Game components: LWJGL 3.3.3, OpenAL, gl4es, NG-GL4ES, MobileGlues (pinned, SHA-256) | Verified on a phone: all install |
+| Render test: EGL, OpenGL ES 3.2, gl4es, one frame | Verified on a phone (Adreno 810) |
+| Launch command builder (JVM args, classpath, game args) | Host-tested (4 tests). Nothing runs it yet |
+| Mods, resource packs, shader packs from Modrinth into a profile folder | Built in 0.4.0, host-tested. **Not yet verified on a phone**. Mods need a loader, which is not built |
+| Settings and accounts kept across updates; settings-only Android backup | Built (0.3.10) |
 | Performance engine (profiles, heap, JVM flags) | Host-tested (16 tests). Thresholds are starting guesses, to be tuned on devices |
-| Renderer, input, launching the game | Not started |
-| Microsoft sign-in, mods, modpacks, resource/shader packs, profiles | Not started |
+| Game window (GLFW bridge), input, sound, launching Minecraft | **Not built.** PLAY stays disabled |
+| Microsoft sign-in, modpacks, saves, CurseForge, Fabric/Forge install | Not started |
 
 Rust host tests: `cd rust && cargo test --workspace`.
 
