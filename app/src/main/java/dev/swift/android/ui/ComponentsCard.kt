@@ -114,7 +114,16 @@ private fun LastLog(logs: File) {
         if (log == null) null else log + (if (crash != null) "\n\n--- Java crash report (start) ---\n$crash" else "")
     } ?: return
     SwiftDivider()
-    Text("LAST GAME WINDOW TEST LOG", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+    val ctx = LocalContext.current
+    var copied by remember(tick) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("LAST GAME WINDOW TEST LOG", color = SwiftColors.TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Chip(if (copied) "Copied" else "Copy", copied) {
+            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Swift log", text))
+            copied = true
+        }
+    }
     androidx.compose.foundation.text.selection.SelectionContainer {
         Text(text, color = SwiftColors.TextPrimary, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }

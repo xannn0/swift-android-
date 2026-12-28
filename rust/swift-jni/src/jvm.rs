@@ -65,12 +65,41 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
         Ok(h)
     }
 
+    /// Android's linker looks for a library's dependencies in places fixed when the process started, so
+    /// `libnio.so` can't find `libnet.so` sitting right next to it. Loading the runtime's own libraries first,
+    /// by full path, makes them known by name, and the dependencies then resolve.
+    unsafe fn preload_runtime_libs(java_home: &Path) -> usize {
+        const SKIP: [&str; 14] = ["awt", "splash", "font", "lcms", "jpeg", "mlib", "jsound", "freetype", "harfbuzz", "saproc", "attach", "jdwp", "dt_", "j2pcsc"];
+        let mut todo: Vec<PathBuf> = vec![];
+        for dir in [java_home.join("lib"), java_home.join("lib/server")] {
+            for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                if p.is_file() && n.ends_with(".so") && n != "libjvm.so" && n != "libjli.so" && !SKIP.iter().any(|k| n.contains(k)) { todo.push(p); }
+            }
+        }
+        todo.sort();
+        let mut loaded = 0;
+        for _ in 0..4 {
+            let before = todo.len();
+            todo.retain(|p| match CString::new(p.to_string_lossy().as_bytes()) {
+                Ok(c) => libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL).is_null(),
+                Err(_) => false,
+            });
+            loaded += before - todo.len();
+            if todo.is_empty() || todo.len() == before { break; }
+        }
+        loaded
+    }
+
     type JliLaunch = unsafe extern "C" fn(
         c_int, *const *const c_char, c_int, *const *const c_char, c_int, *const *const c_char,
         *const c_char, *const c_char, *const c_char, *const c_char, u8, u8, u8, i32,
     ) -> c_int;
 
     let code = unsafe {
+        let n = preload_runtime_libs(java_home);
+        println!("[swift] loaded {n} runtime libraries by path");
         open(&jvm)?;
         let h = open(&jli)?;
         let sym = CString::new("JLI_Launch").unwrap();
