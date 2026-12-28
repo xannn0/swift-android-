@@ -7,6 +7,8 @@ ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is not set}"
 cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 out="$here/../app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$out"
-"$cc" -shared -fPIC -O2 -Wall -Wl,--build-id=none -Wl,-z,max-page-size=16384 \
-  -o "$out/libswiftnative.so" "$here"/*.c -ldl -llog -lEGL -lGLESv2 -landroid
-echo "built $out/libswiftnative.so"
+flags=(-shared -fPIC -O2 -Wall -Wl,--build-id=none -Wl,-z,max-page-size=16384)
+# libswiftnative.so: the app's own C layer. libpojavexec.so: the window/GL library the patched LWJGL loads by name.
+"$cc" "${flags[@]}" -o "$out/libswiftnative.so" "$here/swiftnative.c" "$here/render_probe.c" -ldl -llog -lEGL -lGLESv2 -landroid
+"$cc" "${flags[@]}" -o "$out/libpojavexec.so" "$here/pojavexec.c" -ldl -llog -lEGL -landroid
+echo "built $out/libswiftnative.so and libpojavexec.so"

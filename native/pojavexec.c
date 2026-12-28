@@ -1,0 +1,166 @@
+// libpojavexec.so: the native side of the patched LWJGL's GLFW (Zalith Launcher 2's LWJGL build).
+// The Java classes expect a library with this name. It provides the window, an OpenGL ES context
+// (translated to OpenGL by gl4es) and hooks for input. This is Swift's own code, written against the
+// interface of that jar; it does not copy Zalith's native sources.
+#include <jni.h>
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <EGL/egl.h>
+#include <android/log.h>
+#include <android/native_window_jni.h>
+
+#define EXPORT __attribute__((visibility("default")))
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "swift-pojavexec", __VA_ARGS__)
+
+typedef struct { EGLContext ctx; } Ctx;
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t have_window = PTHREAD_COND_INITIALIZER;
+static ANativeWindow *g_win;
+static EGLDisplay g_dpy = EGL_NO_DISPLAY;
+static EGLConfig g_cfg;
+static EGLSurface g_surf = EGL_NO_SURFACE;
+static Ctx *g_cur;
+static int g_es = 3;
+static char g_gl4es[1024];
+
+// ---- Called from Android (GameBridge.kt) ----
+
+JNIEXPORT void JNICALL Java_dev_swift_android_GameBridge_nativeSetSurface(JNIEnv *env, jclass c, jobject surface) {
+    (void)c;
+    pthread_mutex_lock(&lock);
+    if (g_win) { ANativeWindow_release(g_win); g_win = NULL; }
+    if (surface) g_win = ANativeWindow_fromSurface(env, surface);
+    pthread_cond_broadcast(&have_window);
+    pthread_mutex_unlock(&lock);
+}
+
+JNIEXPORT void JNICALL Java_dev_swift_android_GameBridge_nativeSetGl4es(JNIEnv *env, jclass c, jstring path) {
+    (void)c;
+    const char *p = (*env)->GetStringUTFChars(env, path, NULL);
+    strncpy(g_gl4es, p, sizeof g_gl4es - 1);
+    (*env)->ReleaseStringUTFChars(env, path, p);
+}
+
+// ---- The C functions the patched LWJGL looks up by name ----
+
+static void fb_size(int *w, int *h) {
+    EGLint a = 0, b = 0;
+    if (g_surf == EGL_NO_SURFACE || !eglQuerySurface(g_dpy, g_surf, EGL_WIDTH, &a) || !eglQuerySurface(g_dpy, g_surf, EGL_HEIGHT, &b)) { a = 0; b = 0; }
+    *w = a; *h = b;
+}
+
+EXPORT int pojavInit(void) {
+    // The window may arrive a moment after Java starts.
+    pthread_mutex_lock(&lock);
+    struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 10;
+    while (!g_win) { if (pthread_cond_timedwait(&have_window, &lock, &t) != 0) break; }
+    int ok = g_win != NULL;
+    pthread_mutex_unlock(&lock);
+    if (!ok) { LOG("pojavInit: no window after 10 s"); return 0; }
+
+    g_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint maj, min;
+    if (g_dpy == EGL_NO_DISPLAY || !eglInitialize(g_dpy, &maj, &min)) { LOG("eglInitialize failed 0x%x", eglGetError()); return 0; }
+    eglBindAPI(EGL_OPENGL_ES_API);
+    EGLint attrs[] = { EGL_RENDERABLE_TYPE, 0x0040, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+                       EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
+    EGLint n = 0;
+    if (!eglChooseConfig(g_dpy, attrs, &g_cfg, 1, &n) || n < 1) {
+        g_es = 2; attrs[1] = EGL_OPENGL_ES2_BIT;
+        if (!eglChooseConfig(g_dpy, attrs, &g_cfg, 1, &n) || n < 1) { LOG("no EGL config"); return 0; }
+    }
+    // gl4es learns where to find EGL functions and how big the screen is before its first OpenGL call.
+    if (g_gl4es[0]) {
+        void *h = dlopen(g_gl4es, RTLD_NOW | RTLD_GLOBAL);
+        if (!h) { LOG("gl4es: %s", dlerror()); }
+        else {
+            void (*setproc)(void *(*)(const char *)) = (void (*)(void *(*)(const char *)))dlsym(h, "set_getprocaddress");
+            void (*setfb)(void (*)(int *, int *)) = (void (*)(void (*)(int *, int *)))dlsym(h, "set_getmainfbsize");
+            if (setproc) setproc((void *(*)(const char *))eglGetProcAddress);
+            if (setfb) setfb(fb_size);
+        }
+    }
+    LOG("pojavInit ok (OpenGL ES %d)", g_es);
+    return 1;
+}
+
+EXPORT void *pojavCreateContext(void *share) {
+    if (g_surf == EGL_NO_SURFACE) {
+        g_surf = eglCreateWindowSurface(g_dpy, g_cfg, g_win, NULL);
+        if (g_surf == EGL_NO_SURFACE) { LOG("window surface failed 0x%x", eglGetError()); return NULL; }
+    }
+    EGLint a[] = { EGL_CONTEXT_CLIENT_VERSION, g_es, EGL_NONE };
+    Ctx *c = calloc(1, sizeof *c);
+    c->ctx = eglCreateContext(g_dpy, g_cfg, share ? ((Ctx *)share)->ctx : EGL_NO_CONTEXT, a);
+    if (c->ctx == EGL_NO_CONTEXT) { LOG("context failed 0x%x", eglGetError()); free(c); return NULL; }
+    return c;
+}
+
+EXPORT void pojavMakeCurrent(void *window) {
+    Ctx *c = (Ctx *)window;
+    if (!c) { eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); g_cur = NULL; return; }
+    if (!eglMakeCurrent(g_dpy, g_surf, g_surf, c->ctx)) { LOG("makeCurrent failed 0x%x", eglGetError()); return; }
+    g_cur = c;
+}
+
+EXPORT void *pojavGetCurrentContext(void) { return g_cur; }
+EXPORT void pojavSwapBuffers(void) { if (g_surf != EGL_NO_SURFACE) eglSwapBuffers(g_dpy, g_surf); }
+EXPORT void pojavSwapInterval(int i) { eglSwapInterval(g_dpy, i); }
+EXPORT void pojavSetWindowHint(int hint, int value) { (void)hint; (void)value; }
+EXPORT void pojavPumpEvents(void *window) { (void)window; }
+EXPORT void pojavStartPumping(void) {}
+EXPORT void pojavStopPumping(void) {}
+EXPORT void pojavTerminate(void) {}
+
+// ---- JNI natives of org.lwjgl.glfw.GLFW and CallbackBridge. Input comes in a later step; these are quiet stubs. ----
+
+#define GLFW(ret, name, ...) JNIEXPORT ret JNICALL Java_org_lwjgl_glfw_GLFW_##name(JNIEnv *env, jclass cls, ##__VA_ARGS__)
+#define BRIDGE(ret, name, ...) JNIEXPORT ret JNICALL Java_org_lwjgl_glfw_CallbackBridge_##name(JNIEnv *env, jclass cls, ##__VA_ARGS__)
+
+GLFW(void, nativeInitializeGLFWNativeBridge) { (void)env; (void)cls; }
+GLFW(jlong, nglfwSetCharCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetCharModsCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetCursorEnterCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetCursorPosCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetKeyCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetMouseButtonCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetScrollCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(void, nglfwSetShowingWindow, jlong w) { (void)env; (void)cls; (void)w; }
+GLFW(void, gwResetEventWait) { (void)env; (void)cls; }
+GLFW(void, gwStopEventWait) { (void)env; (void)cls; }
+GLFW(jint, gwWaitEvents, jdouble timeout, jboolean b) {
+    (void)env; (void)cls; (void)b;
+    useconds_t us = timeout > 0 && timeout < 0.05 ? (useconds_t)(timeout * 1e6) : 10000;
+    usleep(us);
+    return 0;
+}
+GLFW(jint, gwPostEmptyEvent) { (void)env; (void)cls; return 0; }
+GLFW(void, nglfwGetCursorPos, jlong w, jobject x, jobject y) {
+    (void)cls; (void)w;
+    double *px = (*env)->GetDirectBufferAddress(env, x), *py = (*env)->GetDirectBufferAddress(env, y);
+    if (px) *px = 0;
+    if (py) *py = 0;
+}
+GLFW(void, nglfwGetCursorPosA, jlong w, jdoubleArray x, jdoubleArray y) {
+    (void)cls; (void)w;
+    jdouble z = 0;
+    (*env)->SetDoubleArrayRegion(env, x, 0, 1, &z);
+    (*env)->SetDoubleArrayRegion(env, y, 0, 1, &z);
+}
+GLFW(void, glfwSetCursorPos, jlong w, jdouble x, jdouble y) { (void)env; (void)cls; (void)w; (void)x; (void)y; }
+
+BRIDGE(void, nativeSendData, jboolean a, jint t, jstring s) { (void)env; (void)cls; (void)a; (void)t; (void)s; }
+BRIDGE(jboolean, nativeSetInputReady, jboolean r) { (void)env; (void)cls; (void)r; return JNI_TRUE; }
+BRIDGE(jstring, nativeClipboard, jint a, jbyteArray b) { (void)env; (void)cls; (void)a; (void)b; return NULL; }
+BRIDGE(void, nativeSetGrabbing, jboolean g) { (void)env; (void)cls; (void)g; }
+BRIDGE(void, nativeSetCursorShape, jint s) { (void)env; (void)cls; (void)s; }
+
+// The patched LWJGL calls this after loading gl4es, to let the renderer adjust internals. Nothing is needed yet.
+JNIEXPORT void JNICALL Java_org_lwjgl_opengl_PojavRendererInit_nativeInitGl4esInternals(JNIEnv *env, jclass cls, jobject provider) {
+    (void)env; (void)cls; (void)provider;
+}

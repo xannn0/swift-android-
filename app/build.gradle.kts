@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // The Java runtime loads libpojavexec.so by file path, so the libraries must be unpacked on install.
+    packaging { jniLibs { useLegacyPackaging = true } }
     namespace = "dev.swift.android"
     compileSdk = 35
 
@@ -12,8 +14,8 @@ android {
         applicationId = "dev.swift.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.4.0"
+        versionCode = 18
+        versionName = "0.4.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Release signing comes from the environment (CI secrets). Nothing secret is stored in the repo.

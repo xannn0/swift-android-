@@ -69,6 +69,28 @@ fun ComponentsCard() {
                 }
             }
         }
+        val ready = listOf("lwjgl-3.3.3", "gl4es-114").all { id -> list.any { it.id == id && it.installed } }
+        val runtimes = NativeBridge.installedJavaMajors(File(ctx.filesDir, "runtimes").path)
+        val javaMajor = runtimes.filter { it >= 17 }.minOrNull()
+        val javaHome = javaMajor?.let { NativeBridge.runtimeHome(it, File(ctx.filesDir, "runtimes").path) }
+        SwiftDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Game window test", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                Text(
+                    when {
+                        !ready -> "Install LWJGL and gl4es first."
+                        javaHome == null -> "Install Java 17 or newer in Settings > Game first."
+                        else -> "Starts Java ${javaMajor} with LWJGL, opens a window through Swift's graphics bridge and shows its FPS for 5 seconds. Not Minecraft."
+                    },
+                    color = SwiftColors.TextSecondary, fontSize = 12.sp,
+                )
+            }
+            if (ready && javaHome != null) Chip("Run", false) {
+                ctx.startActivity(android.content.Intent(ctx, dev.swift.android.GameWindowTestActivity::class.java)
+                    .putExtra(dev.swift.android.GameWindowTestActivity.JAVA_HOME, javaHome))
+            }
+        }
         error?.let { Text("Install failed: $it", color = SwiftColors.Error, fontSize = 13.sp) }
         Text("Source: Zalith Launcher 2 (GPL-3.0), pinned to one commit and checked by SHA-256.", color = SwiftColors.TextSecondary, fontSize = 11.sp)
     }

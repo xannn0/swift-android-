@@ -25,7 +25,8 @@ Releases are on the Releases page; the current ones are pre-releases because **M
 | Mods, resource packs, shader packs from Modrinth into a profile folder | Built in 0.4.0, host-tested. **Not yet verified on a phone**. Mods need a loader, which is not built |
 | Settings and accounts kept across updates; settings-only Android backup | Built (0.3.10) |
 | Performance engine (profiles, heap, JVM flags) | Host-tested (16 tests). Thresholds are starting guesses, to be tuned on devices |
-| Game window (GLFW bridge), input, sound, launching Minecraft | **Not built.** PLAY stays disabled |
+| Game window test (Java + LWJGL + Swift's libpojavexec draws and reports FPS) | Built in 0.4.1, **not yet verified on a phone** |
+| Input, sound, launching Minecraft | **Not built.** PLAY stays disabled |
 | Microsoft sign-in, modpacks, saves, CurseForge, Fabric/Forge install | Not started |
 
 Rust host tests: `cd rust && cargo test --workspace`.
