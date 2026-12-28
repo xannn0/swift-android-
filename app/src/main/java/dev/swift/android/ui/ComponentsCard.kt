@@ -91,7 +91,31 @@ fun ComponentsCard() {
                     .putExtra(dev.swift.android.GameWindowTestActivity.JAVA_HOME, javaHome))
             }
         }
+        LastLog(File(ctx.filesDir, "logs"))
         error?.let { Text("Install failed: $it", color = SwiftColors.Error, fontSize = 13.sp) }
         Text("Source: Zalith Launcher 2 (GPL-3.0), pinned to one commit and checked by SHA-256.", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+    }
+}
+
+/** The log of the last game window test. If the test screen closed by itself, this shows how far it got. */
+@Composable
+private fun LastLog(logs: File) {
+    // Re-read whenever the app comes back to the front (the test screen runs in another process and may close itself).
+    val owner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++ }
+        owner?.lifecycle?.addObserver(obs)
+        onDispose { owner?.lifecycle?.removeObserver(obs) }
+    }
+    val text = remember(tick) {
+        val log = File(logs, "game-window-test.log").takeIf { it.isFile }?.readText()?.takeLast(2500)
+        val crash = File(logs, "game-window-test-crash.log").takeIf { it.isFile }?.readText()?.lineSequence()?.take(25)?.joinToString("\n")
+        if (log == null) null else log + (if (crash != null) "\n\n--- Java crash report (start) ---\n$crash" else "")
+    } ?: return
+    SwiftDivider()
+    Text("LAST GAME WINDOW TEST LOG", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(text, color = SwiftColors.TextPrimary, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
 }

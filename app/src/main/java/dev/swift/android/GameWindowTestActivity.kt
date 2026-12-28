@@ -61,11 +61,12 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
         val cp = listOf(File(lwjglJars, "lwjgl.jar"), File(lwjglJars, "lwjgl-3.3.3-merged-modules.jar"), testJar).joinToString(":") { it.path }
         val tmp = File(cacheDir, "jvm-tmp").also { it.mkdirs() }
         log.parentFile?.mkdirs(); log.delete()
+        val crashFile = File(filesDir, "logs/game-window-test-crash.log").also { it.delete() }
 
         GameBridge.setGl4es(gl4es)
         GameBridge.setSurface(holder.surface)
         val args = listOf(
-            "-Xmx768M", "-Xss1M",
+            "-Xmx768M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
             "-Djava.library.path=$nativeLibs:$natives",
             "-Djava.io.tmpdir=${tmp.path}",
             "-Dorg.lwjgl.librarypath=$natives",
@@ -75,6 +76,8 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
             "-Dglfwstub.windowWidth=$width", "-Dglfwstub.windowHeight=$height", "-Dglfwstub.initEgl=false",
             "-cp", cp, "GlTest",
         )
+        // Written first, so if the process dies the log still says what was being started.
+        log.writeText("[swift] java: $java\n[swift] size: ${width}x$height\n[swift] classpath: $cp\n[swift] starting…\n")
         Thread {
             val result = NativeBridge.runJava(java, args, log.path)
             finished = true
