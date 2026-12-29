@@ -196,6 +196,31 @@ pub fn content_remove(dir: &str, name: &str) -> String {
     match swift_content::remove(std::path::Path::new(dir), name) { Ok(()) => ok(json!(true)), Err(e) => err(e) }
 }
 
+#[derive(Deserialize)]
+struct LaunchReq {
+    game_dir: String, version: String, instance_dir: String, natives_dir: String, lwjgl_jars: Vec<String>,
+    username: String, uuid: String, access_token: String, user_type: String, width: u32, height: u32, launcher_version: String,
+}
+
+/// Build the command that starts an installed version -> `{ok: {args: [...], main_class}}`. Runs nothing.
+pub fn build_launch(request: &str) -> String {
+    let r: LaunchReq = match serde_json::from_str(request) { Ok(r) => r, Err(e) => return err(e) };
+    let game = std::path::Path::new(&r.game_dir);
+    let Ok(id) = swift_minecraft::plan::safe_id(&r.version) else { return err("bad version id") };
+    let text = match std::fs::read_to_string(game.join("versions").join(id).join(format!("{id}.json"))) { Ok(t) => t, Err(e) => return err(format!("version json: {e}")) };
+    let v = match VersionJson::parse(&text) { Ok(v) => v, Err(e) => return err(e) };
+    let extra: Vec<std::path::PathBuf> = r.lwjgl_jars.iter().map(std::path::PathBuf::from).collect();
+    let input = swift_minecraft::launch::LaunchInput {
+        game_dir: game, instance_dir: std::path::Path::new(&r.instance_dir), natives_dir: std::path::Path::new(&r.natives_dir),
+        username: &r.username, uuid: &r.uuid, access_token: &r.access_token, user_type: &r.user_type,
+        width: r.width, height: r.height, launcher_version: &r.launcher_version, extra_classpath: &extra,
+    };
+    match swift_minecraft::launch::build(&v, &input) {
+        Ok(c) => ok(json!({ "args": c.args(), "main_class": c.main_class })),
+        Err(e) => err(e),
+    }
+}
+
 /// Versions that finished installing under `game_dir` -> `{ok: [{id, java_major}]}`.
 pub fn installed_versions(game_dir: &str) -> String {
     let list: Vec<Value> = swift_install::list_installed(std::path::Path::new(game_dir)).into_iter()
@@ -340,5 +365,24 @@ mod tests {
     fn releases() {
         let m = r#"{"latest":{"release":"1.21.4","snapshot":"s"},"versions":[{"id":"1.21.4","type":"release","url":"u","releaseTime":"t"}]}"#;
         assert_eq!(parse(&list_releases(m))["ok"]["releases"][0], "1.21.4");
+    }
+
+    #[test]
+    fn build_launch_reads_the_installed_version_json() {
+        let d = std::env::temp_dir().join(format!("swift-launch-{}", std::process::id()));
+        let vd = d.join("versions/1.8.9");
+        std::fs::create_dir_all(&vd).unwrap();
+        std::fs::write(vd.join("1.8.9.json"), r#"{"id":"1.8.9","type":"release","mainClass":"net.minecraft.client.main.Main","assets":"1.8",
+          "libraries":[],"minecraftArguments":"--username ${auth_player_name} --version ${version_name}"}"#).unwrap();
+        let req = json!({"game_dir": d, "version": "1.8.9", "instance_dir": d, "natives_dir": "/n", "lwjgl_jars": ["/l/lwjgl.jar"],
+          "username": "Steve", "uuid": "u", "access_token": "0", "user_type": "legacy", "width": 800, "height": 600, "launcher_version": "x"});
+        let out: Value = serde_json::from_str(&build_launch(&req.to_string())).unwrap();
+        let args: Vec<&str> = out["ok"]["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
+        assert_eq!(args[0], "-Djava.library.path=/n");
+        assert!(args.contains(&"net.minecraft.client.main.Main") && args.contains(&"Steve"));
+        let bad = json!({"game_dir": d, "version": "../x", "instance_dir": d, "natives_dir": "/n", "lwjgl_jars": [], "username": "a", "uuid": "u",
+          "access_token": "0", "user_type": "l", "width": 1, "height": 1, "launcher_version": "x"});
+        assert!(build_launch(&bad.to_string()).contains("error"));
+        std::fs::remove_dir_all(&d).ok();
     }
 }

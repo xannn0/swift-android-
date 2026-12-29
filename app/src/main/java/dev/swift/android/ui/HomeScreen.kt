@@ -14,20 +14,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import android.content.Intent
+import dev.swift.android.GameActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import dev.swift.android.NativeBridge
 import dev.swift.android.Prefs
 import java.io.File
 
 /**
- * Home. Only real state is shown. There is no version install or launch engine yet,
- * so Play is disabled and says why instead of pretending to work.
+ * Home. Only real state is shown. PLAY starts the selected version in the game process (experimental: no input
+ * or sound yet) and is enabled only when the account, version, Java and graphics components are all in place.
  */
 @Composable
 fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     val account = prefs.selectedAccount()
     val ctx = LocalContext.current
     val installed = remember { NativeBridge.installedVersions(File(ctx.filesDir, "game").path) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    val comps = remember { NativeBridge.components(File(ctx.filesDir, "components").path) }
     val runtimes = remember { NativeBridge.installedJavaMajors(File(ctx.filesDir, "runtimes").path) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
         Column(
@@ -47,8 +55,8 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 }
             }
             SwiftCard(Modifier.fillMaxWidth().pressScale { onNavigate(Section.Download) }, title = "GAME") {
-                KeyValue("Version", when (installed.size) { 0 -> "None installed"; 1 -> installed[0].id; else -> "${installed[0].id} +${installed.size - 1}" })
-                installed.firstOrNull()?.let { v ->
+                KeyValue("Version", if (installed.isEmpty()) "None installed" else (installed.firstOrNull { it.id == selected } ?: installed[0]).id)
+                (installed.firstOrNull { it.id == selected } ?: installed.firstOrNull())?.let { v ->
                     KeyValue("Java", JavaPick.choose(v.javaMajor, runtimes).label())
                 }
                 KeyValue("Mod loader", "None")
@@ -59,19 +67,33 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             Text("Swift", fontSize = 40.sp, fontWeight = FontWeight.Black, color = SwiftColors.TextPrimary)
             Text("Minecraft: Java Edition for Android", color = SwiftColors.TextSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(20.dp))
-            Box(
-                Modifier.fillMaxWidth().height(68.dp).background(SwiftColors.CardRaised, RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = SwiftColors.Disabled, letterSpacing = 4.sp) }
-            Spacer(Modifier.height(8.dp))
-            Spacer(Modifier.height(4.dp))
-            val version = installed.firstOrNull()
+            val version = installed.firstOrNull { it.id == selected } ?: installed.firstOrNull()
             val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
+            val graphicsReady = listOf("lwjgl-3.3.3", "gl4es-114").all { id -> comps.firstOrNull { it.id == id }?.installed == true }
+            val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
+            val canPlay = account != null && version != null && javaHome != null && graphicsReady
+            Box(
+                Modifier.fillMaxWidth().height(68.dp)
+                    .background(if (canPlay) SwiftColors.Accent else SwiftColors.CardRaised, RoundedCornerShape(22.dp))
+                    .then(if (canPlay) Modifier.pressScale {
+                        ctx.startActivity(Intent(ctx, GameActivity::class.java).putExtra(GameActivity.JAVA_HOME, javaHome).putExtra(GameActivity.VERSION, version!!.id))
+                    } else Modifier),
+                contentAlignment = Alignment.Center,
+            ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (canPlay) SwiftColors.TextPrimary else SwiftColors.Disabled, letterSpacing = 4.sp) }
+            Spacer(Modifier.height(6.dp))
+            Text(if (canPlay) "Experimental: no touch controls or sound yet" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+            if (installed.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    installed.take(4).forEach { v -> Chip(v.id, v.id == version?.id) { selected = v.id } }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Ready("Account", account != null, account?.name ?: "Add one in Accounts")
                 Ready("Game version", version != null, version?.id ?: "Install one in Download")
                 Ready("Java", pick is JavaPick.Use, if (pick is JavaPick.Use) "Java ${pick.major}" else if (version == null) "Needs a version" else "Install it in Settings")
-                Ready("Launch engine", false, "Not built yet")
+                Ready("Graphics", graphicsReady, if (graphicsReady) "LWJGL + gl4es" else "Install in Settings > Renderer")
             }
         }
     }

@@ -6,7 +6,7 @@ Licence: GPL-3.0-or-later (see `docs/ARCHITECTURE.md` for third-party licence no
 ## Status (honest)
 
 "Verified on a phone" means a person ran it on a Redmi Note 14 Pro+ and saw it work. "Host-tested" means Rust unit tests on a PC.
-Releases are on the Releases page; the current ones are pre-releases because **Minecraft cannot be launched yet**.
+Releases are on the Releases page; the current ones are pre-releases because **Minecraft is not confirmed to run yet**.
 
 | Area | State |
 |---|---|
@@ -21,12 +21,13 @@ Releases are on the Releases page; the current ones are pre-releases because **M
 | Automatic Java choice per version | Built (0.3.3). Versions needing Java 8 say so |
 | Game components: LWJGL 3.3.3, OpenAL, gl4es, NG-GL4ES, MobileGlues (pinned, SHA-256) | Verified on a phone: all install |
 | Render test: EGL, OpenGL ES 3.2, gl4es, one frame | Verified on a phone (Adreno 810) |
-| Launch command builder (JVM args, classpath, game args) | Host-tested (4 tests). Nothing runs it yet |
+| Launch command builder (JVM args, classpath, game args) | Host-tested. PLAY runs it in 0.5.0 (experimental, not yet confirmed on a phone) |
 | Mods, resource packs, shader packs from Modrinth into a profile folder | Built in 0.4.0, host-tested. **Not yet verified on a phone**. Mods need a loader, which is not built |
 | Settings and accounts kept across updates; settings-only Android backup | Built (0.3.10) |
 | Performance engine (profiles, heap, JVM flags) | Host-tested (16 tests). Thresholds are starting guesses, to be tuned on devices |
 | Game window test (Java + LWJGL + Swift's libpojavexec draws and reports FPS) | Built in 0.4.1, **not yet verified on a phone** |
-| Input, sound, launching Minecraft | **Not built.** PLAY stays disabled |
+| PLAY (starts the selected version, live log on screen) | **Experimental in 0.5.0.** Not confirmed to reach the title screen yet |
+| Touch/keyboard input, sound | **Not built** |
 | Microsoft sign-in, modpacks, saves, CurseForge, Fabric/Forge install | Not started |
 
 Rust host tests: `cd rust && cargo test --workspace`.

@@ -28,6 +28,7 @@ object NativeBridge {
     private external fun nativeCancelInstall(): String
     private external fun nativeInstallVersion(id: String, url: String, sha1: String, gameDir: String): String
     private external fun nativeInstalledVersions(gameDir: String): String
+    private external fun nativeBuildLaunch(request: String): String
     private external fun nativeListComponents(dir: String): String
     private external fun nativeInstallComponent(id: String, dir: String): String
     private external fun nativeContentSearchUrl(q: String, kind: String, mc: String, loader: String, offset: Int): String
@@ -125,6 +126,15 @@ object NativeBridge {
             val out = JSONObject(nativeDownloadUpdate(info.apkUrl, info.sha256Url, info.apkName, dest))
             if (out.has("ok")) null else out.optString("error", "download failed")
         } catch (e: Exception) { e.message ?: "download failed" }
+    }
+
+    /** The Java arguments that start [req]'s installed version. Throws IOException with the reason if it can't be built. */
+    fun buildLaunch(req: JSONObject): List<String> {
+        if (!isAvailable) throw java.io.IOException("Native core not loaded")
+        val r = JSONObject(nativeBuildLaunch(req.toString()))
+        if (r.has("error")) throw java.io.IOException(r.getString("error"))
+        val a = r.getJSONObject("ok").getJSONArray("args")
+        return (0 until a.length()).map { a.getString(it) }
     }
 
     data class InstalledVersion(val id: String, val javaMajor: Int)

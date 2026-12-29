@@ -88,6 +88,11 @@ pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstallVersion(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeBuildLaunch(mut env: JNIEnv, _c: JClass, request: JString) -> jstring {
+    guarded(&mut env, |e| Ok(api::build_launch(&arg(e, &request)?)))
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_swift_android_NativeBridge_nativeInstalledVersions(mut env: JNIEnv, _c: JClass, game_dir: JString) -> jstring {
     guarded(&mut env, |e| { let d = arg(e, &game_dir)?; Ok(api::installed_versions(&d)) })
 }
