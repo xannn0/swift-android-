@@ -101,7 +101,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
         val jvmArgs = listOf(
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
-            "-Djava.io.tmpdir=${tmp.path}", "-Djna.tmpdir=${tmp.path}", "-Djna.debug_load=true", "-Djna.debug_load.jna=true",
+            "-Djava.io.tmpdir=${tmp.path}", "-Duser.dir=${instance.path}", "-Djna.tmpdir=${tmp.path}", "-Djna.debug_load=true", "-Djna.debug_load.jna=true",
             "-Dorg.lwjgl.librarypath=$natives",
             "-Dorg.lwjgl.glfw.libname=$nativeLibs/libpojavexec.so",
             "-Dorg.lwjgl.opengl.libname=$gl4es",
@@ -127,7 +127,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         // Long-press the log to copy the complete, unfiltered text.
         val all = runCatching { log.readText() }.getOrDefault("")
         val body = all.lineSequence().filterNot { it.trimStart().let { l -> l.startsWith("at ") || l.startsWith("... ") } }.joinToString("\n").takeLast(2500)
-        text.text = "$body$extra"
+        text.text = "frames drawn: ${GameBridge.frames}\n$body$extra"
     }
 
     private fun poll() {

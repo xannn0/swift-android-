@@ -28,6 +28,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".GameWindowTestActivity" android:process=":jvm" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ControlsEditorActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".GameActivity" android:process=":jvm" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- Java runs in its own process so a crash or exit() inside the JVM can't take the launcher down. -->

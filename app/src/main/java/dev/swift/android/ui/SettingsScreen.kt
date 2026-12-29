@@ -1,5 +1,6 @@
 package dev.swift.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +34,7 @@ fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.Upd
                 ComponentsCard()
                 PendingCard("Renderer choice, resolution scale, refresh rate and Vulkan driver options need the rendering layer. Not built yet.")
             }
-            SettingsTab.Controls -> PendingCard("Touch controls, virtual mouse and keyboard shortcuts need the input layer. Not built yet.")
+            SettingsTab.Controls -> ControlsSettings()
             SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
             SettingsTab.Launcher -> {
                 LauncherSettings(update, onOpenUpdate)
@@ -174,5 +175,49 @@ private fun JavaRuntimeCard() {
             M3Text(it, color = SwiftColors.TextPrimary, fontSize = 12.sp)
         }
         M3Text("Each download is checked against a pinned SHA-256 before it is installed.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+    }
+}
+
+
+/** Touch-control options. Everything here is read by the game screen; the editor moves and resizes the buttons. */
+@Composable
+private fun ControlsSettings() {
+    val ctx = LocalContext.current
+    val layout = remember { dev.swift.android.ControlLayout.load(ctx) }
+    var opacity by remember { mutableFloatStateOf(layout.opacity) }
+    var size by remember { mutableFloatStateOf(layout.scale) }
+    var sens by remember { mutableFloatStateOf(layout.sensitivity) }
+    var resetDone by remember { mutableStateOf(false) }
+    val colors = SliderDefaults.colors(thumbColor = SwiftColors.Accent, activeTrackColor = SwiftColors.Accent)
+    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.save() }
+
+    SwiftCard(Modifier.fillMaxWidth(), title = "BUTTON LAYOUT") {
+        Text("Move, resize or hide any on-screen button, the same way you would in other launchers.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().height(52.dp)
+                .background(SwiftColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .pressScale { commit(); ctx.startActivity(android.content.Intent(ctx, dev.swift.android.ControlsEditorActivity::class.java)) },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { Text("Edit button layout", color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(if (resetDone) "Layout reset" else "Reset layout", resetDone) { layout.resetPositions(); resetDone = true }
+        }
+    }
+    SwiftCard(Modifier.fillMaxWidth(), title = "APPEARANCE") {
+        KeyValue("Button opacity", "${(opacity * 100).toInt()}%")
+        Slider(value = opacity, onValueChange = { opacity = it }, onValueChangeFinished = { commit() }, valueRange = 0.2f..1f, colors = colors)
+        KeyValue("Button size", "${(size * 100).toInt()}%")
+        Slider(value = size, onValueChange = { size = it }, onValueChangeFinished = { commit() }, valueRange = 0.7f..1.5f, colors = colors)
+    }
+    SwiftCard(Modifier.fillMaxWidth(), title = "CAMERA") {
+        KeyValue("Look sensitivity", "%.1f".format(sens))
+        Slider(value = sens, onValueChange = { sens = it }, onValueChangeFinished = { commit() }, valueRange = 0.4f..4f, colors = colors)
+        Text("How far the view turns when you drag. Takes effect the next time you start the game.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+    }
+    SwiftCard(Modifier.fillMaxWidth(), title = "IN THE GAME") {
+        Text("Move stick: drag on the left. Hold it fully forward to sprint.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+        Text("Look: drag anywhere else. Tap to attack, hold to break blocks.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+        Text("In menus the screen is the mouse: tap to click.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+        Text("A hardware keyboard also works.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
     }
 }
