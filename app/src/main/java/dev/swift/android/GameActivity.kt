@@ -43,6 +43,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         text = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 11f; typeface = Typeface.MONOSPACE
             setPadding(24, 16, 24, 16); text = "Starting Minecraft…"
+            setOnLongClickListener {
+                val full = runCatching { log.readText() }.getOrDefault("")
+                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Swift game log", full))
+                android.widget.Toast.makeText(this@GameActivity, "Full log copied", android.widget.Toast.LENGTH_SHORT).show()
+                true
+            }
             setOnClickListener { logPinned = alpha < 0.5f; alpha = if (alpha > 0.5f) 0.08f else 1f }
         }
         root.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP))
@@ -94,7 +101,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
         val jvmArgs = listOf(
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
-            "-Djava.io.tmpdir=${tmp.path}",
+            "-Djava.io.tmpdir=${tmp.path}", "-Djna.tmpdir=${tmp.path}", "-Djna.debug_load=true", "-Djna.debug_load.jna=true",
             "-Dorg.lwjgl.librarypath=$natives",
             "-Dorg.lwjgl.glfw.libname=$nativeLibs/libpojavexec.so",
             "-Dorg.lwjgl.opengl.libname=$gl4es",
@@ -116,7 +123,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun fail(msg: String) { log.appendText("[swift] $msg\n"); finished = true; show() }
 
     private fun show(extra: String = "") {
-        val body = runCatching { log.readText() }.getOrDefault("").takeLast(2500)
+        // Stack traces from the game bury the useful lines, so the overlay skips their "at ..." frames.
+        // Long-press the log to copy the complete, unfiltered text.
+        val all = runCatching { log.readText() }.getOrDefault("")
+        val body = all.lineSequence().filterNot { it.trimStart().let { l -> l.startsWith("at ") || l.startsWith("... ") } }.joinToString("\n").takeLast(2500)
         text.text = "$body$extra"
     }
 
