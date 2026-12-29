@@ -52,6 +52,9 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
     let mut ld = vec![];
     for p in [jvm.parent(), jli.parent(), Some(java_home.join("lib").as_path())].into_iter().flatten() { ld.push(p.to_string_lossy().into_owned()); }
     std::env::set_var("JAVA_HOME", &home);
+    // The patched LWJGL we use reads this variable in glfwCreateWindow to choose its OpenGL path. Anything other than
+    // vulkan_zink / gallium_virgl / opengles3 means the plain gl4es (OpenGL 2.1 over GLES 2) path Swift ships.
+    if std::env::var_os("POJAV_RENDERER").is_none() { std::env::set_var("POJAV_RENDERER", "opengles2"); }
     std::env::set_var("LD_LIBRARY_PATH", ld.join(":"));
 
     unsafe fn open(path: &Path) -> Result<*mut c_void, String> {
