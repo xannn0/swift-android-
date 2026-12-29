@@ -77,7 +77,8 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
             "-cp", cp, "GlTest",
         )
         // Written first, so if the process dies the log still says what was being started.
-        log.writeText("[swift] java: $java\n[swift] size: ${width}x$height\n[swift] classpath: $cp\n[swift] starting…\n")
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+        log.writeText("[swift] Swift Android $ver\n[swift] java: $java\n[swift] size: ${width}x$height\n[swift] classpath: $cp\n[swift] starting…\n")
         Thread {
             val result = NativeBridge.runJava(java, args, log.path)
             finished = true
