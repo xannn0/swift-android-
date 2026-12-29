@@ -12,6 +12,7 @@ import android.os.Process
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,8 +22,8 @@ import java.io.File
 
 /**
  * Starts the selected Minecraft version in the `:jvm` process, drawing into a SurfaceView through libpojavexec.
- * EXPERIMENTAL: input and sound are not wired yet, so the game can be watched but not played. The live log is
- * shown on top; tap the log to hide or show it. Back closes the game.
+ * EXPERIMENTAL. Touch controls and a hardware keyboard drive the game through [GameControls]. The live log is shown
+ * until the game starts drawing; tap it to dim or bring it back. Back closes the game.
  */
 class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var text: TextView
@@ -30,6 +31,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var started = false
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var finished = false
+    private var logPinned = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,10 +39,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         val root = FrameLayout(this)
         root.addView(SurfaceView(this).also { it.holder.addCallback(this) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        root.addView(GameControls(this), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         text = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 11f; typeface = Typeface.MONOSPACE
             setPadding(24, 16, 24, 16); text = "Starting Minecraft…"
-            setOnClickListener { alpha = if (alpha > 0.5f) 0.08f else 1f }
+            setOnClickListener { logPinned = alpha < 0.5f; alpha = if (alpha > 0.5f) 0.08f else 1f }
         }
         root.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP))
         setContentView(root)
@@ -88,6 +91,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val heap = (totalMb * 2 / 5).coerceIn(768, 3072)
         GameBridge.setGl4es(gl4es)
         GameBridge.setSurface(holder.surface)
+        val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
         val jvmArgs = listOf(
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
             "-Djava.io.tmpdir=${tmp.path}",
@@ -96,11 +100,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             "-Dorg.lwjgl.opengl.libname=$gl4es",
             "-Dorg.lwjgl.system.allocator=system",
             "-Dglfwstub.windowWidth=$width", "-Dglfwstub.windowHeight=$height", "-Dglfwstub.initEgl=false",
-        )
+        ) + (if (openal != null) listOf("-Dorg.lwjgl.openal.libname=${openal.path}") else emptyList())
         // The version's own -Djava.library.path comes first in `launch`; ours adds the libraries LWJGL loads by name.
         val args = jvmArgs + launch.map { if (it.startsWith("-Djava.library.path=")) "$it:$nativeLibs" else it }
         // Never log the command: it carries the access token.
-        log.appendText("[swift] java: $java\n[swift] heap: ${heap}M, window ${width}x$height\n[swift] starting…\n")
+        log.appendText("[swift] java: $java\n[swift] heap: ${heap}M, window ${width}x$height, sound: ${if (openal != null) "OpenAL" else "off (install OpenAL in Settings > Renderer)"}\n[swift] starting…\n")
         Thread {
             val result = NativeBridge.runJava(java, args, log.path)
             finished = true
@@ -119,7 +123,38 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun poll() {
         if (isFinishing) return
         show()
+        // Once the game is drawing, the log gets out of the way (tap its corner to bring it back).
+        if (!finished && GameBridge.frames > 30 && !logPinned) text.alpha = 0f
         if (!finished) ui.postDelayed({ poll() }, 500)
+    }
+
+    // Hardware keyboard: the common keys, as real GLFW keys, plus typed characters for chat and signs.
+    private fun glfwKey(code: Int): Int = when (code) {
+        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> 65 + (code - KeyEvent.KEYCODE_A)
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> 48 + (code - KeyEvent.KEYCODE_0)
+        KeyEvent.KEYCODE_SPACE -> 32; KeyEvent.KEYCODE_ENTER -> 257; KeyEvent.KEYCODE_TAB -> 258; KeyEvent.KEYCODE_DEL -> 259
+        KeyEvent.KEYCODE_ESCAPE -> 256; KeyEvent.KEYCODE_SHIFT_LEFT -> 340; KeyEvent.KEYCODE_CTRL_LEFT -> 341; KeyEvent.KEYCODE_ALT_LEFT -> 342
+        KeyEvent.KEYCODE_DPAD_RIGHT -> 262; KeyEvent.KEYCODE_DPAD_LEFT -> 263; KeyEvent.KEYCODE_DPAD_DOWN -> 264; KeyEvent.KEYCODE_DPAD_UP -> 265
+        KeyEvent.KEYCODE_SLASH -> 47; KeyEvent.KEYCODE_PERIOD -> 46; KeyEvent.KEYCODE_COMMA -> 44; KeyEvent.KEYCODE_MINUS -> 45
+        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> 290 + (code - KeyEvent.KEYCODE_F1)
+        else -> -1
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+        val k = glfwKey(keyCode)
+        if (k < 0) return super.onKeyDown(keyCode, event)
+        GameBridge.key(k, true)
+        val u = event.unicodeChar; if (u >= 32) GameBridge.char(u)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyUp(keyCode, event)
+        val k = glfwKey(keyCode)
+        if (k < 0) return super.onKeyUp(keyCode, event)
+        GameBridge.key(k, false)
+        return true
     }
 
     override fun onDestroy() {

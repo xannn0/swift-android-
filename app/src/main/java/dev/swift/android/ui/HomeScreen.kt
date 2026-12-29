@@ -81,7 +81,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (canPlay) SwiftColors.TextPrimary else SwiftColors.Disabled, letterSpacing = 4.sp) }
             Spacer(Modifier.height(6.dp))
-            Text(if (canPlay) "Experimental: no touch controls or sound yet" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+            Text(if (canPlay) "Experimental: touch controls on screen, tap the log to dim it" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
             if (installed.size > 1) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -93,6 +93,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 Ready("Account", account != null, account?.name ?: "Add one in Accounts")
                 Ready("Game version", version != null, version?.id ?: "Install one in Download")
                 Ready("Java", pick is JavaPick.Use, if (pick is JavaPick.Use) "Java ${pick.major}" else if (version == null) "Needs a version" else "Install it in Settings")
+                Ready("Sound", comps.firstOrNull { it.id == "openal-soft" }?.installed == true, if (comps.firstOrNull { it.id == "openal-soft" }?.installed == true) "OpenAL" else "Optional: install OpenAL in Settings > Renderer")
                 Ready("Graphics", graphicsReady, if (graphicsReady) "LWJGL + gl4es" else "Install in Settings > Renderer")
             }
         }

@@ -109,7 +109,8 @@ EXPORT void pojavMakeCurrent(void *window) {
 }
 
 EXPORT void *pojavGetCurrentContext(void) { return g_cur; }
-EXPORT void pojavSwapBuffers(void) { if (g_surf != EGL_NO_SURFACE) eglSwapBuffers(g_dpy, g_surf); }
+static volatile long g_frames;
+EXPORT void pojavSwapBuffers(void) { if (g_surf != EGL_NO_SURFACE) { eglSwapBuffers(g_dpy, g_surf); g_frames++; } }
 EXPORT void pojavSwapInterval(int i) { eglSwapInterval(g_dpy, i); }
 EXPORT void pojavSetWindowHint(int hint, int value) { (void)hint; (void)value; }
 EXPORT void pojavPumpEvents(void *window) { (void)window; }
@@ -122,14 +123,22 @@ EXPORT void pojavTerminate(void) {}
 #define GLFW(ret, name, ...) JNIEXPORT ret JNICALL Java_org_lwjgl_glfw_GLFW_##name(JNIEnv *env, jclass cls, ##__VA_ARGS__)
 #define BRIDGE(ret, name, ...) JNIEXPORT ret JNICALL Java_org_lwjgl_glfw_CallbackBridge_##name(JNIEnv *env, jclass cls, ##__VA_ARGS__)
 
+// Callbacks LWJGL registers (function pointers into Java), the window they belong to and a virtual cursor.
+// Events come from the Android UI thread and are delivered straight to those callbacks, as GLFW would from its event loop.
+enum { CB_KEY, CB_CHAR, CB_CHARMODS, CB_ENTER, CB_POS, CB_BUTTON, CB_SCROLL };
+static void *g_cb[7];
+static jlong g_win;
+static volatile int g_ready, g_grab;
+static double g_cx, g_cy;
+
 GLFW(void, nativeInitializeGLFWNativeBridge) { (void)env; (void)cls; }
-GLFW(jlong, nglfwSetCharCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetCharModsCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetCursorEnterCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetCursorPosCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetKeyCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetMouseButtonCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
-GLFW(jlong, nglfwSetScrollCallback, jlong w, jlong f) { (void)env; (void)cls; (void)w; (void)f; return 0; }
+GLFW(jlong, nglfwSetCharCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[1]; g_cb[1] = (void *)f; return old; }
+GLFW(jlong, nglfwSetCharModsCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[2]; g_cb[2] = (void *)f; return old; }
+GLFW(jlong, nglfwSetCursorEnterCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[3]; g_cb[3] = (void *)f; return old; }
+GLFW(jlong, nglfwSetCursorPosCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[4]; g_cb[4] = (void *)f; return old; }
+GLFW(jlong, nglfwSetKeyCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[0]; g_cb[0] = (void *)f; return old; }
+GLFW(jlong, nglfwSetMouseButtonCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[5]; g_cb[5] = (void *)f; return old; }
+GLFW(jlong, nglfwSetScrollCallback, jlong w, jlong f) { (void)env; (void)cls; g_win = w; jlong old = (jlong)g_cb[6]; g_cb[6] = (void *)f; return old; }
 GLFW(void, nglfwSetShowingWindow, jlong w) { (void)env; (void)cls; (void)w; }
 GLFW(void, gwResetEventWait) { (void)env; (void)cls; }
 GLFW(void, gwStopEventWait) { (void)env; (void)cls; }
@@ -143,24 +152,65 @@ GLFW(jint, gwPostEmptyEvent) { (void)env; (void)cls; return 0; }
 GLFW(void, nglfwGetCursorPos, jlong w, jobject x, jobject y) {
     (void)cls; (void)w;
     double *px = (*env)->GetDirectBufferAddress(env, x), *py = (*env)->GetDirectBufferAddress(env, y);
-    if (px) *px = 0;
-    if (py) *py = 0;
+    if (px) *px = g_cx;
+    if (py) *py = g_cy;
 }
 GLFW(void, nglfwGetCursorPosA, jlong w, jdoubleArray x, jdoubleArray y) {
     (void)cls; (void)w;
-    jdouble z = 0;
-    (*env)->SetDoubleArrayRegion(env, x, 0, 1, &z);
-    (*env)->SetDoubleArrayRegion(env, y, 0, 1, &z);
+    jdouble cx = g_cx, cy = g_cy;
+    (*env)->SetDoubleArrayRegion(env, x, 0, 1, &cx);
+    (*env)->SetDoubleArrayRegion(env, y, 0, 1, &cy);
 }
-GLFW(void, glfwSetCursorPos, jlong w, jdouble x, jdouble y) { (void)env; (void)cls; (void)w; (void)x; (void)y; }
+GLFW(void, glfwSetCursorPos, jlong w, jdouble x, jdouble y) { (void)env; (void)cls; (void)w; g_cx = x; g_cy = y; }
 
 BRIDGE(void, nativeSendData, jboolean a, jint t, jstring s) { (void)env; (void)cls; (void)a; (void)t; (void)s; }
-BRIDGE(jboolean, nativeSetInputReady, jboolean r) { (void)env; (void)cls; (void)r; return JNI_TRUE; }
+BRIDGE(jboolean, nativeSetInputReady, jboolean r) { (void)env; (void)cls; g_ready = r; return JNI_TRUE; }
 BRIDGE(jstring, nativeClipboard, jint a, jbyteArray b) { (void)env; (void)cls; (void)a; (void)b; return NULL; }
-BRIDGE(void, nativeSetGrabbing, jboolean g) { (void)env; (void)cls; (void)g; }
+BRIDGE(void, nativeSetGrabbing, jboolean g) { (void)env; (void)cls; g_grab = g; }
 BRIDGE(void, nativeSetCursorShape, jint s) { (void)env; (void)cls; (void)s; }
 
 // The patched LWJGL calls this after loading gl4es, to let the renderer adjust internals. Nothing is needed yet.
 JNIEXPORT void JNICALL Java_org_lwjgl_opengl_PojavRendererInit_nativeInitGl4esInternals(JNIEnv *env, jclass cls, jobject provider) {
     (void)env; (void)cls; (void)provider;
 }
+
+// ---- Input from the Android side (dev.swift.android.GameBridge). ----
+
+typedef void (*KeyCb)(jlong, int, int, int, int);
+typedef void (*CharCb)(jlong, unsigned);
+typedef void (*CharModsCb)(jlong, unsigned, int);
+typedef void (*PosCb)(jlong, double, double);
+typedef void (*ButtonCb)(jlong, int, int, int);
+
+#define GB(ret, name, ...) JNIEXPORT ret JNICALL Java_dev_swift_android_GameBridge_##name(JNIEnv *env, jclass c, ##__VA_ARGS__)
+
+GB(jboolean, nativeIsGrabbing) { (void)env; (void)c; return g_grab ? JNI_TRUE : JNI_FALSE; }
+GB(void, nativeSendKey, jint key, jint scancode, jint action, jint mods) {
+    (void)env; (void)c;
+    if (g_ready && g_cb[CB_KEY]) ((KeyCb)g_cb[CB_KEY])(g_win, key, scancode, action, mods);
+}
+GB(void, nativeSendChar, jint cp) {
+    (void)env; (void)c;
+    if (!g_ready) return;
+    if (g_cb[CB_CHAR]) ((CharCb)g_cb[CB_CHAR])(g_win, (unsigned)cp);
+    if (g_cb[CB_CHARMODS]) ((CharModsCb)g_cb[CB_CHARMODS])(g_win, (unsigned)cp, 0);
+}
+GB(void, nativeSendButton, jint button, jint action, jint mods) {
+    (void)env; (void)c;
+    if (g_ready && g_cb[CB_BUTTON]) ((ButtonCb)g_cb[CB_BUTTON])(g_win, button, action, mods);
+}
+GB(void, nativeSendCursor, jdouble x, jdouble y) {
+    (void)env; (void)c;
+    g_cx = x; g_cy = y;
+    if (g_ready && g_cb[CB_POS]) ((PosCb)g_cb[CB_POS])(g_win, x, y);
+}
+GB(void, nativeMoveCursor, jdouble dx, jdouble dy) {
+    (void)env; (void)c;
+    g_cx += dx; g_cy += dy;
+    if (g_ready && g_cb[CB_POS]) ((PosCb)g_cb[CB_POS])(g_win, g_cx, g_cy);
+}
+GB(void, nativeSendScroll, jdouble dx, jdouble dy) {
+    (void)env; (void)c;
+    if (g_ready && g_cb[CB_SCROLL]) ((PosCb)g_cb[CB_SCROLL])(g_win, dx, dy);
+}
+GB(jlong, nativeFrames) { (void)env; (void)c; return g_frames; }

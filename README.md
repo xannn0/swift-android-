@@ -27,7 +27,7 @@ Releases are on the Releases page; the current ones are pre-releases because **M
 | Performance engine (profiles, heap, JVM flags) | Host-tested (16 tests). Thresholds are starting guesses, to be tuned on devices |
 | Game window test (Java + LWJGL + Swift's libpojavexec draws and reports FPS) | Built in 0.4.1, **not yet verified on a phone** |
 | PLAY (starts the selected version, live log on screen) | **Experimental in 0.5.0.** Not confirmed to reach the title screen yet |
-| Touch/keyboard input, sound | **Not built** |
+| Touch controls, hardware keyboard, OpenAL sound | Built in 0.5.1, not yet confirmed on a phone |
 | Microsoft sign-in, modpacks, saves, CurseForge, Fabric/Forge install | Not started |
 
 Rust host tests: `cd rust && cargo test --workspace`.
