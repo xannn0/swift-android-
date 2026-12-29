@@ -98,9 +98,10 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
     ) -> c_int;
 
     let code = unsafe {
+        // libjvm first: libjava, libnet and others list it as a dependency, so they can't load before it.
+        open(&jvm)?;
         let n = preload_runtime_libs(java_home);
         println!("[swift] loaded {n} runtime libraries by path");
-        open(&jvm)?;
         let h = open(&jli)?;
         let sym = CString::new("JLI_Launch").unwrap();
         let f = libc::dlsym(h, sym.as_ptr());
