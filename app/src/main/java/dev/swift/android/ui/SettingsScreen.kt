@@ -194,13 +194,13 @@ private fun ControlsSettings() {
     fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.save() }
 
     SwiftCard(Modifier.fillMaxWidth(), title = "BUTTON LAYOUT") {
-        Text("Move, resize or hide any on-screen button, the same way you would in other launchers.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+        Text("Build your own layout: drag buttons, add new ones, choose which key or mouse button each sends, and set it to hold, tap or toggle.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxWidth().height(52.dp)
                 .background(SwiftColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 .pressScale { commit(); ctx.startActivity(android.content.Intent(ctx, dev.swift.android.ControlsEditorActivity::class.java)) },
             contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) { Text("Edit button layout", color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        ) { Text("Open layout editor", color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(if (resetDone) "Layout reset" else "Reset layout", resetDone) { layout.resetPositions(); resetDone = true }
         }

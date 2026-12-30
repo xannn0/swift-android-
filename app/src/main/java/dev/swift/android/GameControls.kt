@@ -13,28 +13,28 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * On-screen controls drawn over the game: a floating move stick on the left, action buttons on the right, a hotbar,
- * and the rest of the screen as the mouse. In the world, dragging looks around, a tap attacks and a long press holds
- * attack (break blocks). In menus the touch is the cursor, so tapping clicks. Every key sent is a real GLFW key.
+ * On-screen controls drawn over the game: a floating move stick on the left, the player's buttons, and the rest of the
+ * screen as the mouse. In the world, dragging looks around, a tap attacks and a long press holds attack (break blocks).
+ * In menus the touch is the cursor, so tapping clicks. Every key sent is a real GLFW key.
+ * The buttons come from [ControlLayout]: the defaults, or whatever the player built in the editor.
  */
 class GameControls(ctx: Context, private val editMode: Boolean = false) : View(ctx) {
     val layout = ControlLayout.load(ctx)
-    /** Called in the editor when the selected button changes (null = none). */
-    var onSelect: ((String?, Boolean) -> Unit)? = null
-    private var selected: String? = null
-    private class Btn(val label: String, val key: Int = -1, val mouse: Int = -1, val hold: Boolean = true) {
-        var cx = 0f; var cy = 0f; var r = 0f; var pressed = false; var pointer = -1; var visible = true
-        val square get() = key in 49..57
-        /** Buttons that move and resize together. */
-        val group get() = if (square) "HOTBAR" else label
+    /** Called in the editor when the selection changes (null = none). */
+    var onSelect: ((ControlLayout.Spec?) -> Unit)? = null
+    private var selectedId: String? = null
+
+    private class Btn(val spec: ControlLayout.Spec) {
+        var cx = 0f; var cy = 0f; var r = 0f; var pressed = false; var latched = false; var pointer = -1
     }
 
     private val d = resources.displayMetrics.density
-    private val buttons = ArrayList<Btn>()
+    private val btns = ArrayList<Btn>()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FFFFFF }
     private val fillOn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xAA3D7BFF.toInt() }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * d; color = 0x99FFFFFF.toInt() }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEEFFFFFF.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * d; color = 0xFF2D7DFF.toInt() }
     private val ui = Handler(Looper.getMainLooper())
 
     // Move stick
@@ -62,74 +62,76 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     /** Mouse speed in game pixels per touch pixel. */
     var sensitivity = layout.sensitivity.toDouble()
 
-    init {
-        fun b(l: String, key: Int = -1, mouse: Int = -1, hold: Boolean = true) = Btn(l, key, mouse, hold).also { buttons.add(it) }
-        b("JUMP", key = 32); b("SNEAK", key = 340); b("USE", mouse = 1); b("HIT", mouse = 0)
-        b("II", key = 256, hold = false); b("INV", key = 69, hold = false); b("CHAT", key = 84, hold = false)
-        b("DROP", key = 81, hold = false); b("VIEW", key = 294, hold = false)
-        for (i in 1..9) b("$i", key = 48 + i, hold = false)
-    }
+    private val baseR get() = 30f * d
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutButtons(); resetStick() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { ensureButtons(); layoutButtons(); resetStick() }
 
     private fun resetStick() {
         val m = 14f * d
         if (stickPointer < 0) { stickX = m + stickR + 28 * d; stickY = height - m - stickR - 20 * d; thumbX = stickX; thumbY = stickY }
     }
 
-    private fun defaults(): Map<String, Triple<Float, Float, Float>> {
+    /** The default buttons, placed for this screen (and where the player had put them before v0.5.12, if they had). */
+    private fun defaultButtons(): MutableList<ControlLayout.Spec> {
         val w = width.toFloat(); val h = height.toFloat(); val m = 14f * d; val big = 38f * d
-        val map = HashMap<String, Triple<Float, Float, Float>>()
-        map["JUMP"] = Triple(w - m - big - 8 * d, h - m - big - 8 * d, big)
-        map["SNEAK"] = Triple(w - m - big * 3 - 22 * d, h - m - big * 0.8f, big * 0.8f)
-        map["USE"] = Triple(w - m - big - 8 * d, h - m - big * 3 - 22 * d, big * 0.9f)
-        map["HIT"] = Triple(w - m - big * 3 - 30 * d, h - m - big * 2.2f - 20 * d, big * 0.95f)
+        val out = ArrayList<ControlLayout.Spec>()
+        fun add(id: String, label: String, key: Int, mouse: Int, mode: Int, x: Float, y: Float, r: Float, square: Boolean = false) {
+            val lg = layout.legacy[if (square) "HOTBAR" else id]
+            var fx = x / w; var fy = y / h; var sc = r / baseR; var vis = true
+            if (lg != null) {
+                if (square) { fx += lg[0] - 0.5f; fy = lg[1] } else { fx = lg[0]; fy = lg[1] }
+                sc *= lg[2]; vis = lg[3] > 0.5f
+            }
+            out.add(ControlLayout.Spec(id, label, key, mouse, mode, square, fx.coerceIn(0.02f, 0.98f), fy.coerceIn(0.03f, 0.97f), sc, vis))
+        }
+        add("JUMP", "JUMP", 32, -1, ControlLayout.HOLD, w - m - big - 8 * d, h - m - big - 8 * d, big)
+        add("SNEAK", "SNEAK", 340, -1, ControlLayout.HOLD, w - m - big * 3 - 22 * d, h - m - big * 0.8f, big * 0.8f)
+        add("USE", "USE", -1, 1, ControlLayout.HOLD, w - m - big - 8 * d, h - m - big * 3 - 22 * d, big * 0.9f)
+        add("HIT", "HIT", -1, 0, ControlLayout.HOLD, w - m - big * 3 - 30 * d, h - m - big * 2.2f - 20 * d, big * 0.95f)
         var x = w - m - 22 * d
-        for (l in listOf("II", "INV", "CHAT", "DROP", "VIEW")) { map[l] = Triple(x, m + 22 * d, 22 * d); x -= 52 * d }
-        map["HOTBAR"] = Triple(w / 2f, h - m - 21 * d, 21 * d)
-        return map
+        for ((l, k) in listOf("II" to 256, "INV" to 69, "CHAT" to 84, "DROP" to 81, "VIEW" to 294)) {
+            add(l, l, k, -1, ControlLayout.TAP, x, m + 22 * d, 22 * d); x -= 52 * d
+        }
+        val step = 2 * 21f * d + 4 * d
+        for (i in 1..9) add("H$i", "$i", 48 + i, -1, ControlLayout.TAP, w / 2f + (i - 5) * step, h - m - 21 * d, 21 * d, square = true)
+        return out
     }
 
-    private fun step(b: Btn) = b.r * 2 + 4 * d
+    private fun ensureButtons() {
+        if (width == 0 || layout.buttons != null) return
+        layout.buttons = defaultButtons()
+    }
 
     private fun layoutButtons() {
         if (width == 0) return
-        val w = width.toFloat(); val h = height.toFloat(); val def = defaults()
-        for (b in buttons) {
-            val (dx, dy, dr) = def[b.group]!!
-            val it = layout.items[b.group]
-            val cx = if (it != null) it.x * w else dx
-            val cy = if (it != null) it.y * h else dy
-            b.r = dr * (it?.scale ?: 1f) * layout.scale
-            b.visible = it?.visible ?: true
-            if (b.group == "HOTBAR") { b.cx = cx + (b.label.toInt() - 5) * step(b); b.cy = cy } else { b.cx = cx; b.cy = cy }
+        ensureButtons()
+        val old = btns.associateBy { it.spec.id }
+        btns.clear()
+        for (s in layout.buttons!!) {
+            val b = old[s.id] ?: Btn(s)
+            val nb = if (b.spec === s) b else Btn(s)
+            nb.cx = s.x * width; nb.cy = s.y * height; nb.r = baseR * s.scale * layout.scale
+            if (b === nb) { nb.pressed = b.pressed } else { nb.pointer = -1 }
+            btns.add(nb)
         }
     }
 
-    /** Centre of a button's group, in pixels. */
-    private fun groupCentre(b: Btn): Pair<Float, Float> =
-        if (b.group == "HOTBAR") Pair(b.cx - (b.label.toInt() - 5) * step(b), b.cy) else Pair(b.cx, b.cy)
-
-    private fun snapshot(group: String) {
-        val b = buttons.first { it.group == group }
-        val (cx, cy) = groupCentre(b)
-        val cur = layout.items[group]
-        val base = defaults()[group]!!.third * layout.scale
-        layout.items[group] = ControlLayout.Item(cx / width, cy / height, cur?.scale ?: (b.r / base), cur?.visible ?: true)
-    }
-
-    private fun item(group: String): ControlLayout.Item {
-        snapshot(group)
-        return layout.items[group]!!
-    }
-
     // ---- Editor API ----
-    fun selectedName(): String? = selected
-    fun resizeSelected(factor: Float) { val g = selected ?: return; item(g).let { it.scale = (it.scale * factor).coerceIn(0.5f, 2.5f) }; layoutButtons(); invalidate() }
-    fun toggleSelected() { val g = selected ?: return; item(g).let { it.visible = !it.visible }; layoutButtons(); notifySelect(); invalidate() }
-    fun resetLayout() { layout.items.clear(); layoutButtons(); notifySelect(); invalidate() }
+    fun selected(): ControlLayout.Spec? = layout.buttons?.firstOrNull { it.id == selectedId }
+    fun resizeSelected(factor: Float) { selected()?.let { it.scale = (it.scale * factor).coerceIn(0.4f, 3f) }; layoutButtons(); invalidate() }
+    fun toggleSelected() { selected()?.let { it.visible = !it.visible }; notifySelect(); invalidate() }
+    fun resetLayout() { layout.buttons = null; layout.legacy.clear(); selectedId = null; ensureButtons(); layoutButtons(); notifySelect(); invalidate() }
     fun saveLayout() = layout.save()
-    private fun notifySelect() { onSelect?.invoke(selected, selected?.let { layout.items[it]?.visible ?: true } ?: true) }
+    /** Called after the editor changed the selected button's key, label or behaviour. */
+    fun refresh() { layoutButtons(); invalidate() }
+    fun addButton(): ControlLayout.Spec {
+        ensureButtons()
+        val s = ControlLayout.Spec("c" + System.currentTimeMillis(), "F", key = 70, mode = ControlLayout.TAP, x = 0.5f, y = 0.45f)
+        layout.buttons!!.add(s); selectedId = s.id; layoutButtons(); notifySelect(); invalidate()
+        return s
+    }
+    fun deleteSelected() { val s = selected() ?: return; layout.buttons!!.remove(s); selectedId = null; layoutButtons(); notifySelect(); invalidate() }
+    private fun notifySelect() { onSelect?.invoke(selected()) }
 
     private var dragLast = Pair(0f, 0f)
     private var dragging = false
@@ -138,16 +140,14 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         val x = e.x; val y = e.y
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val b = buttons.lastOrNull { hypot(x - it.cx, y - it.cy) <= it.r + 8 * d }
-                selected = b?.group; dragging = b != null; dragLast = Pair(x, y); notifySelect()
+                val b = btns.lastOrNull { hypot(x - it.cx, y - it.cy) <= it.r + 8 * d }
+                selectedId = b?.spec?.id; dragging = b != null; dragLast = Pair(x, y); notifySelect()
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
-                val g = selected ?: return true
-                val dx = x - dragLast.first; val dy = y - dragLast.second; dragLast = Pair(x, y)
-                for (b in buttons) if (b.group == g) { b.cx += dx; b.cy += dy }
-                val b = buttons.first { it.group == g }; val (cx, cy) = groupCentre(b)
-                val it = item(g); it.x = (cx / width).coerceIn(0.02f, 0.98f); it.y = (cy / height).coerceIn(0.03f, 0.97f)
-                layoutButtons()
+                val s = selected() ?: return true
+                s.x = (s.x + (x - dragLast.first) / width).coerceIn(0.02f, 0.98f)
+                s.y = (s.y + (y - dragLast.second) / height).coerceIn(0.03f, 0.97f)
+                dragLast = Pair(x, y); layoutButtons()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
         }
@@ -173,11 +173,24 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         resetStick()
     }
 
-    private fun hit(x: Float, y: Float): Btn? = buttons.lastOrNull { it.visible && hypot(x - it.cx, y - it.cy) <= it.r + 6 * d }
+    private fun hit(x: Float, y: Float): Btn? = btns.lastOrNull { it.spec.visible && hypot(x - it.cx, y - it.cy) <= it.r + 6 * d }
 
-    private fun press(b: Btn, down: Boolean) {
-        b.pressed = down
-        if (b.mouse >= 0) GameBridge.button(b.mouse, down) else GameBridge.key(b.key, down)
+    private fun send(s: ControlLayout.Spec, down: Boolean) { if (s.mouse >= 0) GameBridge.button(s.mouse, down) else if (s.key >= 0) GameBridge.key(s.key, down) }
+
+    private fun touchDown(b: Btn) {
+        b.pressed = true
+        when (b.spec.mode) {
+            ControlLayout.HOLD -> send(b.spec, true)
+            ControlLayout.TOGGLE -> { b.latched = !b.latched; send(b.spec, b.latched) }
+        }
+    }
+
+    private fun touchUp(b: Btn) {
+        b.pressed = false
+        when (b.spec.mode) {
+            ControlLayout.HOLD -> send(b.spec, false)
+            ControlLayout.TAP -> { send(b.spec, true); send(b.spec, false) }
+        }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -187,7 +200,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val id = e.getPointerId(idx); val x = e.getX(idx); val y = e.getY(idx)
                 val b = hit(x, y)
-                if (b != null) { b.pointer = id; press(b, true) }
+                if (b != null) { b.pointer = id; touchDown(b) }
                 else if (x < width * 0.38f && y > height * 0.3f && stickPointer < 0) {
                     stickPointer = id; stickX = x; stickY = y; thumbX = x; thumbY = y
                 } else if (lookPointer < 0) {
@@ -214,11 +227,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 val id = e.getPointerId(idx)
-                buttons.firstOrNull { it.pointer == id }?.let { b ->
-                    b.pointer = -1
-                    if (b.hold) press(b, false) else { press(b, true); press(b, false) }
-                    b.pressed = false
-                }
+                btns.firstOrNull { it.pointer == id }?.let { b -> b.pointer = -1; touchUp(b) }
                 if (id == stickPointer) releaseStick()
                 if (id == lookPointer) {
                     ui.removeCallbacks(longPress)
@@ -245,25 +254,24 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         }
         if (editMode) { c.drawColor(0xFF0B1220.toInt()); val gp = Paint().apply { color = 0x14FFFFFF }; var gx = 0f; while (gx < width) { c.drawRect(gx, 0f, gx + 1, height.toFloat(), gp); gx += 40 * d }; var gy = 0f; while (gy < height) { c.drawRect(0f, gy, width.toFloat(), gy + 1, gp); gy += 40 * d } }
         val op = layout.opacity
-        // Stick
         c.drawCircle(stickX, stickY, stickR, fill.also { it.alpha = ((if (inWorld) 70 else 40) * op).toInt() })
         line.alpha = (0x99 * op).toInt(); fillOn.alpha = (0xAA * op).toInt()
         c.drawCircle(stickX, stickY, stickR, line)
         c.drawCircle(thumbX, thumbY, stickR * 0.45f, fillOn)
-        fill.alpha = (0x55 * op).toInt()
-        label.alpha = (0xEE * op).toInt()
-        for (b in buttons) {
-            if (!b.visible && !editMode) continue
-            val faded = !b.visible
-            if (faded) { fill.alpha = 18; line.alpha = 40; label.alpha = 70 } else { fill.alpha = (0x55 * op).toInt(); line.alpha = (0x99 * op).toInt(); label.alpha = (0xEE * op).toInt() }
-            val on = b.pressed
-            if (b.square) {
+        for (b in btns) {
+            val s = b.spec
+            if (!s.visible && !editMode) continue
+            if (!s.visible) { fill.alpha = 18; line.alpha = 40; label.alpha = 70 } else { fill.alpha = (0x55 * op).toInt(); line.alpha = (0x99 * op).toInt(); label.alpha = (0xEE * op).toInt() }
+            val on = b.pressed || b.latched
+            if (s.square) {
                 rect.set(b.cx - b.r, b.cy - b.r, b.cx + b.r, b.cy + b.r)
                 c.drawRoundRect(rect, 6 * d, 6 * d, if (on) fillOn else fill); c.drawRoundRect(rect, 6 * d, 6 * d, line)
             } else { c.drawCircle(b.cx, b.cy, b.r, if (on) fillOn else fill); c.drawCircle(b.cx, b.cy, b.r, line) }
-            label.textSize = (if (b.label.length > 3) 9f else if (b.square) 13f else 11f) * d
-            c.drawText(b.label, b.cx, b.cy + label.textSize * 0.35f, label)
-            if (editMode && b.group == selected) { val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * d; color = 0xFF2D7DFF.toInt() }; c.drawCircle(b.cx, b.cy, b.r + 5 * d, ring) }
+            // Shrink the text to fit the button.
+            label.textSize = (if (s.square) 13f else 11f) * d * (b.r / (if (s.square) 21f * d else 30f * d)).coerceIn(0.6f, 1.6f)
+            while (label.measureText(s.label) > b.r * 1.8f && label.textSize > 6f * d) label.textSize -= 0.5f * d
+            c.drawText(s.label, b.cx, b.cy + label.textSize * 0.35f, label)
+            if (editMode && s.id == selectedId) c.drawCircle(b.cx, b.cy, b.r + 5 * d, ring)
         }
     }
 
