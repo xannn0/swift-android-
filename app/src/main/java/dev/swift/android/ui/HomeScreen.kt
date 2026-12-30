@@ -83,7 +83,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (canPlay) SwiftColors.TextPrimary else SwiftColors.Disabled, letterSpacing = 4.sp) }
             Spacer(Modifier.height(6.dp))
-            Text(if (canPlay) "Experimental: touch controls on screen, tap the log to dim it" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+            Text(if (canPlay) "Experimental: touch controls on screen, game menu at the top" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
             if (installed.size > 1) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

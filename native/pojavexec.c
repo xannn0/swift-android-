@@ -167,6 +167,9 @@ static void *g_cb[7];
 static jlong g_cbwin;
 static volatile int g_ready, g_grab;
 static double g_cx, g_cy;
+static int g_inlog;
+// First few input events (and any that get dropped) go to the game log, so a "touch does nothing" report can be diagnosed.
+#define INLOG(what, cbidx) do { if (g_inlog < 14) { g_inlog++; fprintf(stderr, "[swift] input %s: ready=%d callback=%s grab=%d\n", what, (int)g_ready, g_cb[cbidx] ? "set" : "MISSING", (int)g_grab); fflush(stderr); } } while (0)
 
 // Runs while the patched GLFW class is still initialising. It reads the window size from a static that only the
 // launcher can set, through GLFW.internalChangeMonitorSize. Without this the size stays 0 and Minecraft ends up with a
@@ -238,6 +241,7 @@ typedef void (*ButtonCb)(jlong, int, int, int);
 GB(jboolean, nativeIsGrabbing) { (void)env; (void)c; return g_grab ? JNI_TRUE : JNI_FALSE; }
 GB(void, nativeSendKey, jint key, jint scancode, jint action, jint mods) {
     (void)env; (void)c;
+    INLOG("key", CB_KEY);
     if (g_ready && g_cb[CB_KEY]) ((KeyCb)g_cb[CB_KEY])(g_cbwin, key, scancode, action, mods);
 }
 GB(void, nativeSendChar, jint cp) {
@@ -248,11 +252,13 @@ GB(void, nativeSendChar, jint cp) {
 }
 GB(void, nativeSendButton, jint button, jint action, jint mods) {
     (void)env; (void)c;
+    INLOG(action ? "mouse-down" : "mouse-up", CB_BUTTON);
     if (g_ready && g_cb[CB_BUTTON]) ((ButtonCb)g_cb[CB_BUTTON])(g_cbwin, button, action, mods);
 }
 GB(void, nativeSendCursor, jdouble x, jdouble y) {
     (void)env; (void)c;
     g_cx = x; g_cy = y;
+    INLOG("cursor", CB_POS);
     if (g_ready && g_cb[CB_POS]) ((PosCb)g_cb[CB_POS])(g_cbwin, x, y);
 }
 GB(void, nativeMoveCursor, jdouble dx, jdouble dy) {

@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.Process
 import android.view.Gravity
 import android.view.SurfaceHolder
@@ -16,6 +17,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
@@ -23,7 +25,7 @@ import java.io.File
 /**
  * Starts the selected Minecraft version in the `:jvm` process, drawing into a SurfaceView through libpojavexec.
  * EXPERIMENTAL. Touch controls and a hardware keyboard drive the game through [GameControls]. The live log is shown
- * until the game starts drawing; tap it to dim or bring it back. Back closes the game.
+ * until the game starts drawing, then it hides; the menu button (top centre) can bring it back or copy it. Back closes the game.
  */
 class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var text: TextView
@@ -32,6 +34,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var finished = false
     private var logPinned = false
+    private lateinit var fps: TextView
+    private lateinit var menu: LinearLayout
+    private var lastFrames = 0L
+    private var lastFrameTime = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,20 +46,35 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val root = FrameLayout(this)
         root.addView(SurfaceView(this).also { it.holder.addCallback(this) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         root.addView(GameControls(this), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // The log is display-only: it must never take touches away from the game controls underneath it.
         text = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 11f; typeface = Typeface.MONOSPACE
             setPadding(24, 16, 24, 16); text = "Starting Minecraft…"
-            setOnLongClickListener {
-                val mg = File(filesDir, "mobileglues/latest.log").takeIf { it.isFile }?.let { runCatching { it.readText().takeLast(6000) }.getOrNull() }
-                val full = runCatching { log.readText() }.getOrDefault("") + (if (mg != null) "\n--- MobileGlues latest.log ---\n$mg" else "")
-                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("Swift game log", full))
-                android.widget.Toast.makeText(this@GameActivity, "Full log copied", android.widget.Toast.LENGTH_SHORT).show()
-                true
-            }
-            setOnClickListener { logPinned = alpha < 0.5f; alpha = if (alpha > 0.5f) 0.08f else 1f }
+            isClickable = false; isFocusable = false; isLongClickable = false
         }
         root.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP))
+        val dp = resources.displayMetrics.density
+        fps = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 12f; typeface = Typeface.DEFAULT_BOLD; text = "☰  FPS: 0"
+            setBackgroundColor(0x66000000); setPadding((12 * dp).toInt(), (6 * dp).toInt(), (12 * dp).toInt(), (6 * dp).toInt())
+            setOnClickListener { toggleMenu() }
+        }
+        root.addView(fps, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = (6 * dp).toInt() })
+        menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            setBackgroundColor(0xEE101826.toInt()); setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
+            fun row(label: String, on: () -> Unit) = addView(TextView(context).apply {
+                this.text = label; setTextColor(Color.WHITE); textSize = 14f
+                setBackgroundColor(0xFF1E2A40.toInt()); setPadding((16 * dp).toInt(), (11 * dp).toInt(), (16 * dp).toInt(), (11 * dp).toInt())
+                setOnClickListener { on() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (6 * dp).toInt() })
+            addView(TextView(context).apply { this.text = "Game menu"; setTextColor(0xFF7FB2FF.toInt()); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(0, 0, 0, (8 * dp).toInt()) })
+            row("Show / hide log") { logPinned = true; text.alpha = if (text.alpha > 0.5f) 0f else 1f; text.visibility = View.VISIBLE; menu.visibility = View.GONE }
+            row("Copy full log") { copyLog(); menu.visibility = View.GONE }
+            row("Resume") { menu.visibility = View.GONE }
+            row("Close game") { finish() }
+        }
+        root.addView(menu, FrameLayout.LayoutParams((240 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         setContentView(root)
         log = File(filesDir, "logs/game.log")
     }
@@ -105,7 +126,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
         val jvmArgs = listOf(
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
-            "-Djava.io.tmpdir=${tmp.path}", "-Duser.dir=${instance.path}", "-Djna.tmpdir=${tmp.path}", "-Djna.debug_load=true", "-Djna.debug_load.jna=true",
+            "-Djava.io.tmpdir=${tmp.path}", "-Duser.dir=${instance.path}", "-Djna.tmpdir=${tmp.path}",
             "-Dorg.lwjgl.librarypath=$natives",
             // Renderer environment: the runner turns -Dswift.env.NAME=VALUE into an environment variable before Java starts.
         ) + renderer.env(filesDir).map { (k, v) -> "-Dswift.env.$k=$v" } + listOf(
@@ -126,6 +147,15 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         poll()
     }
 
+    private fun toggleMenu() { menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+
+    private fun copyLog() {
+        val mg = File(filesDir, "mobileglues/latest.log").takeIf { it.isFile }?.let { runCatching { it.readText().takeLast(6000) }.getOrNull() }
+        val full = runCatching { log.readText() }.getOrDefault("") + (if (mg != null) "\n--- MobileGlues latest.log ---\n$mg" else "")
+        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Swift game log", full))
+        android.widget.Toast.makeText(this, "Full log copied", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun fail(msg: String) { log.appendText("[swift] $msg\n"); finished = true; show() }
 
     private fun show(extra: String = "") {
@@ -140,7 +170,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (isFinishing) return
         show()
         // Once the game is drawing, the log gets out of the way (tap its corner to bring it back).
-        if (!finished && GameBridge.frames > 30 && !logPinned) text.alpha = 0f
+        val now = SystemClock.uptimeMillis(); val fr = GameBridge.frames.toLong()
+        if (lastFrameTime != 0L && now > lastFrameTime) fps.text = "☰  FPS: ${((fr - lastFrames) * 1000 / (now - lastFrameTime))}"
+        lastFrames = fr; lastFrameTime = now
+        if (!finished && fr > 30 && !logPinned) text.alpha = 0f
         if (!finished) ui.postDelayed({ poll() }, 500)
     }
 

@@ -52,6 +52,10 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     private var downTime = 0L
     private var moved = false
     private var holdingAttack = false
+    private var curX = -1f; private var curY = -1f
+    private val ptr = android.graphics.Path()
+    private val ptrFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private val ptrLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0xFF000000.toInt() }
     private var grabbedAtDown = false
     private val longPress = Runnable { if (lookPointer >= 0 && !moved && grabbedAtDown) { holdingAttack = true; GameBridge.button(0, true) } }
 
@@ -190,7 +194,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                     lookPointer = id; lastX = x; lastY = y; downX = x; downY = y; downTime = SystemClock.uptimeMillis(); moved = false
                     grabbedAtDown = GameBridge.grabbing
                     if (grabbedAtDown) ui.postDelayed(longPress, 380)
-                    else { GameBridge.cursor(x.toDouble(), y.toDouble()); GameBridge.button(0, true) }
+                    else { curX = x; curY = y; GameBridge.cursor(x.toDouble(), y.toDouble()); GameBridge.button(0, true) }
                 }
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
@@ -204,7 +208,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                         if (abs(x - downX) > 10 * d || abs(y - downY) > 10 * d) moved = true
                         if (moved && !holdingAttack) ui.removeCallbacks(longPress)
                         GameBridge.moveCursor((x - lastX) * sensitivity, (y - lastY) * sensitivity)
-                    } else GameBridge.cursor(x.toDouble(), y.toDouble())
+                    } else { curX = x; curY = y; GameBridge.cursor(x.toDouble(), y.toDouble()) }
                     lastX = x; lastY = y
                 }
             }
@@ -232,6 +236,13 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     private val rect = RectF()
     override fun onDraw(c: Canvas) {
         val inWorld = !editMode && GameBridge.grabbing
+        // In menus, show the pointer where the game thinks the mouse is, so it's clear what a tap will press.
+        if (!editMode && !inWorld && curX >= 0) {
+            val s = 14f * d
+            ptr.rewind(); ptr.moveTo(curX, curY); ptr.lineTo(curX, curY + s * 1.5f); ptr.lineTo(curX + s * 0.42f, curY + s * 1.15f)
+            ptr.lineTo(curX + s * 0.85f, curY + s * 1.3f); ptr.close()
+            c.drawPath(ptr, ptrFill); c.drawPath(ptr, ptrLine)
+        }
         if (editMode) { c.drawColor(0xFF0B1220.toInt()); val gp = Paint().apply { color = 0x14FFFFFF }; var gx = 0f; while (gx < width) { c.drawRect(gx, 0f, gx + 1, height.toFloat(), gp); gx += 40 * d }; var gy = 0f; while (gy < height) { c.drawRect(0f, gy, width.toFloat(), gy + 1, gp); gy += 40 * d } }
         val op = layout.opacity
         // Stick
