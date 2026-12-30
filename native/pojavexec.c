@@ -10,6 +10,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include <stdio.h>
 #include <android/log.h>
 #include <android/native_window_jni.h>
 
@@ -110,7 +112,31 @@ EXPORT void pojavMakeCurrent(void *window) {
 
 EXPORT void *pojavGetCurrentContext(void) { return g_cur; }
 static volatile long g_frames;
-EXPORT void pojavSwapBuffers(void) { if (g_surf != EGL_NO_SURFACE) { eglSwapBuffers(g_dpy, g_surf); g_frames++; } }
+// Diagnostic: now and then, read a few pixels of what is about to be shown and say what colour they are. This tells
+// "the game drew black" apart from "the game drew something and the screen doesn't show it".
+static void sample_pixels(void) {
+    int w, h; fb_size(&w, &h);
+    if (w <= 0 || h <= 0) return;
+    GLint oldRead = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &oldRead);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    const int xs[5] = { w / 2, w / 4, 3 * w / 4, w / 2, w / 2 }, ys[5] = { h / 2, h / 2, h / 2, h / 4, 3 * h / 4 };
+    unsigned char px[5][4] = {{0}};
+    for (int i = 0; i < 5; i++) glReadPixels(xs[i], ys[i], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px[i]);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)oldRead);
+    fprintf(stderr, "[swift] frame %ld pixels (centre, left, right, top, bottom):", (long)g_frames);
+    for (int i = 0; i < 5; i++) fprintf(stderr, " %02x%02x%02x%02x", px[i][0], px[i][1], px[i][2], px[i][3]);
+    fprintf(stderr, "\n"); fflush(stderr);
+}
+
+EXPORT void pojavSwapBuffers(void) {
+    if (g_surf == EGL_NO_SURFACE) return;
+    if (g_frames == 120 || (g_frames > 0 && g_frames % 600 == 0 && g_frames <= 6000)) sample_pixels();
+    if (!eglSwapBuffers(g_dpy, g_surf)) {
+        static int reported;
+        if (!reported++) { fprintf(stderr, "[swift] eglSwapBuffers failed: 0x%x\n", eglGetError()); fflush(stderr); }
+    }
+    g_frames++;
+}
 EXPORT void pojavSwapInterval(int i) { eglSwapInterval(g_dpy, i); }
 EXPORT void pojavSetWindowHint(int hint, int value) { (void)hint; (void)value; }
 EXPORT void pojavPumpEvents(void *window) { (void)window; }

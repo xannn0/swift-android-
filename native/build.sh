@@ -10,5 +10,5 @@ mkdir -p "$out"
 flags=(-shared -fPIC -O2 -Wall -Wl,--build-id=none -Wl,-z,max-page-size=16384)
 # libswiftnative.so: the app's own C layer. libpojavexec.so: the window/GL library the patched LWJGL loads by name.
 "$cc" "${flags[@]}" -o "$out/libswiftnative.so" "$here/swiftnative.c" "$here/render_probe.c" -ldl -llog -lEGL -lGLESv2 -landroid
-"$cc" "${flags[@]}" -o "$out/libpojavexec.so" "$here/pojavexec.c" -ldl -llog -lEGL -landroid
+"$cc" "${flags[@]}" -o "$out/libpojavexec.so" "$here/pojavexec.c" -ldl -llog -lEGL -lGLESv3 -landroid
 echo "built $out/libswiftnative.so and libpojavexec.so"
