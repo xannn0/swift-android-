@@ -52,6 +52,8 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
     let mut ld = vec![];
     for p in [jvm.parent(), jli.parent(), Some(java_home.join("lib").as_path())].into_iter().flatten() { ld.push(p.to_string_lossy().into_owned()); }
     std::env::set_var("JAVA_HOME", &home);
+    // -Dswift.env.NAME=VALUE becomes an environment variable (renderer libraries read their settings from it).
+    for a in args { if let Some(kv) = a.strip_prefix("-Dswift.env.") { if let Some((k, v)) = kv.split_once('=') { if !k.is_empty() { std::env::set_var(k, v); } } } }
     // Minecraft writes logs/, crash-reports/ and options.txt relative to the working directory, and a process
     // starts in "/". The launcher passes the game folder as -Duser.dir; make it the working directory too.
     if let Some(dir) = args.iter().find_map(|a| a.strip_prefix("-Duser.dir=")) { let _ = std::env::set_current_dir(dir); }

@@ -6,6 +6,11 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("swift", Context.MODE_PRIVATE)
 
+    /** "auto", "gl4es", "krypton" or "mobileglues" */
+    var renderer: String
+        get() = sp.getString("renderer", "auto") ?: "auto"
+        set(v) = sp.edit().putString("renderer", v).apply()
+
     /** "auto", "low_end", "balanced" or "high_performance" */
     var profile: String
         get() = sp.getString("profile", "auto") ?: "auto"

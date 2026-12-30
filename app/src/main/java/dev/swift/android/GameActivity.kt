@@ -68,7 +68,6 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val version = intent.getStringExtra(VERSION) ?: return
         val account = Prefs(this).selectedAccount()
         val components = File(filesDir, "components")
-        val gl4es = File(components, "gl4es-114/lib/libgl4es_114.so").path
         val lwjglJars = File(components, "lwjgl-3.3.3/jars")
         val natives = File(components, "lwjgl-3.3.3/natives").path
         val nativeLibs = applicationInfo.nativeLibraryDir
@@ -96,6 +95,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val totalMb = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / 1048576
         val heap = (totalMb * 2 / 5).coerceIn(768, 3072)
+        val renderer = Renderer.choose(Prefs(this).renderer, version, components)
+        if (renderer == null) { fail("No graphics layer installed. Install one in Settings > Renderer."); return }
+        val gl4es = renderer.file(components).path
+        log.appendText("[swift] renderer: ${renderer.label}\n")
         GameBridge.setGl4es(gl4es)
         GameBridge.setSurface(holder.surface)
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
@@ -103,6 +106,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
             "-Djava.io.tmpdir=${tmp.path}", "-Duser.dir=${instance.path}", "-Djna.tmpdir=${tmp.path}", "-Djna.debug_load=true", "-Djna.debug_load.jna=true",
             "-Dorg.lwjgl.librarypath=$natives",
+            // Renderer environment: the runner turns -Dswift.env.NAME=VALUE into an environment variable before Java starts.
+        ) + renderer.env(filesDir).map { (k, v) -> "-Dswift.env.$k=$v" } + listOf(
             "-Dorg.lwjgl.glfw.libname=$nativeLibs/libpojavexec.so",
             "-Dorg.lwjgl.opengl.libname=$gl4es",
             "-Dorg.lwjgl.system.allocator=system",

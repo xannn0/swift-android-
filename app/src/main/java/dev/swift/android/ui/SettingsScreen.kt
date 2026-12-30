@@ -1,6 +1,7 @@
 package dev.swift.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,8 +32,9 @@ fun SettingsScreen(prefs: Prefs, tab: SettingsTab, update: dev.swift.android.Upd
         when (tab) {
             SettingsTab.Game -> GameSettings(prefs)
             SettingsTab.Renderer -> {
+                RendererCard(prefs)
                 ComponentsCard()
-                PendingCard("Renderer choice, resolution scale, refresh rate and Vulkan driver options need the rendering layer. Not built yet.")
+                PendingCard("Resolution scale, refresh rate and Vulkan drivers are not built yet.")
             }
             SettingsTab.Controls -> ControlsSettings()
             SettingsTab.Gamepad -> PendingCard("Gamepad mapping needs the input layer. Not built yet.")
@@ -219,5 +221,42 @@ private fun ControlsSettings() {
         Text("Look: drag anywhere else. Tap to attack, hold to break blocks.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
         Text("In menus the screen is the mouse: tap to click.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
         Text("A hardware keyboard also works.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+    }
+}
+
+
+/** Which OpenGL layer the game draws through. Auto picks the best installed one for the version being played. */
+@Composable
+private fun RendererCard(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val comps = remember { File(ctx.filesDir, "components") }
+    var choice by remember { mutableStateOf(prefs.renderer) }
+    SwiftCard(Modifier.fillMaxWidth(), title = "RENDERER") {
+        Text("Minecraft 1.17 and newer need OpenGL 3.2 or more. gl4es only gives 2.1, so newer versions draw wrongly (a black screen) on it.",
+            color = SwiftColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+        val rows = listOf(Triple("auto", "Automatic", "Best installed layer for the version: MobileGlues for 1.17+, gl4es for older.")) +
+            dev.swift.android.Renderer.values().map { Triple(it.id, it.label, it.summary) }
+        rows.forEach { (id, label, summary) ->
+            val r = dev.swift.android.Renderer.values().firstOrNull { it.id == id }
+            val have = r?.installed(comps) ?: true
+            val on = choice == id
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (on) SwiftColors.Accent.copy(alpha = 0.16f) else SwiftColors.CardRaised, shape)
+                    .border(1.dp, if (on) SwiftColors.Accent else SwiftColors.Border, shape)
+                    .pressScale { choice = id; prefs.renderer = id }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(label, color = SwiftColors.TextPrimary, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(summary, color = SwiftColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                if (!have) Text("Not installed", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+                else if (on) Text("Selected", color = SwiftColors.Accent, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+        }
     }
 }

@@ -69,7 +69,9 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             Spacer(Modifier.height(20.dp))
             val version = installed.firstOrNull { it.id == selected } ?: installed.firstOrNull()
             val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
-            val graphicsReady = listOf("lwjgl-3.3.3", "gl4es-114").all { id -> comps.firstOrNull { it.id == id }?.installed == true }
+            val compsDir = File(ctx.filesDir, "components")
+            val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir) }
+            val graphicsReady = comps.firstOrNull { it.id == "lwjgl-3.3.3" }?.installed == true && renderer != null
             val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
             val canPlay = account != null && version != null && javaHome != null && graphicsReady
             Box(
@@ -94,7 +96,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                 Ready("Game version", version != null, version?.id ?: "Install one in Download")
                 Ready("Java", pick is JavaPick.Use, if (pick is JavaPick.Use) "Java ${pick.major}" else if (version == null) "Needs a version" else "Install it in Settings")
                 Ready("Sound", comps.firstOrNull { it.id == "openal-soft" }?.installed == true, if (comps.firstOrNull { it.id == "openal-soft" }?.installed == true) "OpenAL" else "Optional: install OpenAL in Settings > Renderer")
-                Ready("Graphics", graphicsReady, if (graphicsReady) "LWJGL + gl4es" else "Install in Settings > Renderer")
+                Ready("Graphics", graphicsReady, if (graphicsReady) "LWJGL + ${renderer?.label}" else "Install in Settings > Renderer")
             }
         }
     }
