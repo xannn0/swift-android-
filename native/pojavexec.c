@@ -125,7 +125,18 @@ static void sample_pixels(void) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)oldRead);
     fprintf(stderr, "[swift] frame %ld pixels (centre, left, right, top, bottom):", (long)g_frames);
     for (int i = 0; i < 5; i++) fprintf(stderr, " %02x%02x%02x%02x", px[i][0], px[i][1], px[i][2], px[i][3]);
-    fprintf(stderr, "\n"); fflush(stderr);
+    fprintf(stderr, "\n");
+    // The state the game left behind at the end of its frame. A wrong value here (an empty scissor box, colours masked
+    // off, a one-pixel viewport, no program) would explain a frame that draws nothing.
+    GLint vp[4] = {0}, sc[4] = {0}, prog = 0, drawFbo = 0, readFbo = 0, tex = 0; GLboolean cm[4] = {0};
+    glGetIntegerv(GL_VIEWPORT, vp); glGetIntegerv(GL_SCISSOR_BOX, sc); glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex); glGetBooleanv(GL_COLOR_WRITEMASK, cm);
+    readFbo = oldRead;
+    fprintf(stderr, "[swift]   viewport %d,%d %dx%d  scissor %s %d,%d %dx%d  colormask %d%d%d%d  blend %d  depth %d  cull %d  program %d  tex2d %d  drawFbo %d readFbo %d\n",
+        vp[0], vp[1], vp[2], vp[3], glIsEnabled(GL_SCISSOR_TEST) ? "ON" : "off", sc[0], sc[1], sc[2], sc[3], cm[0], cm[1], cm[2], cm[3],
+        glIsEnabled(GL_BLEND), glIsEnabled(GL_DEPTH_TEST), glIsEnabled(GL_CULL_FACE), prog, tex, drawFbo, readFbo);
+    int errs = 0; GLenum e; while ((e = glGetError()) != GL_NO_ERROR && errs < 8) { fprintf(stderr, "[swift]   GL error 0x%x\n", e); errs++; }
+    fflush(stderr);
 }
 
 EXPORT void pojavSwapBuffers(void) {
