@@ -21,4 +21,18 @@ object Http {
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally { c.disconnect() }
     }
+
+    private const val ICONS = "https://cdn.modrinth.com/"
+
+    /** Blocking. Project icons from Modrinth's CDN only, at most 1 MB. */
+    fun getIcon(url: String): ByteArray {
+        if (!url.startsWith(ICONS)) throw IOException("Refusing to contact $url")
+        val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 15_000 }
+        try {
+            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
+            c.inputStream.use { i -> while (true) { val n = i.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > 1_000_000) throw IOException("icon too large") } }
+            return out.toByteArray()
+        } finally { c.disconnect() }
+    }
 }

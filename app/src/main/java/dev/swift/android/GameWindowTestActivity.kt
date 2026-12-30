@@ -53,7 +53,7 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
         GameBridge.loadError?.let { text.text = "Game window library didn't load: $it\n\nTap to close."; return }
         val java = intent.getStringExtra(JAVA_HOME) ?: return
         val components = File(filesDir, "components")
-        val renderer = Renderer.choose(Prefs(this).renderer, "1.21.4", components)
+        val renderer = Renderer.choose(Prefs(this).renderer, "1.21.4", components, Renderer.lowEnd(this, Prefs(this).profile))
         if (renderer == null) { text.text = "No graphics layer installed.\n\nTap to close."; return }
         val gl4es = renderer.file(components).path
         val lwjglJars = File(components, "lwjgl-3.3.3/jars")

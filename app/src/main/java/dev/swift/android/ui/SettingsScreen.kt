@@ -234,7 +234,7 @@ private fun RendererCard(prefs: Prefs) {
     SwiftCard(Modifier.fillMaxWidth(), title = "RENDERER") {
         Text("Minecraft 1.17 and newer need OpenGL 3.2 or more. gl4es only gives 2.1, so newer versions draw wrongly (a black screen) on it.",
             color = SwiftColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
-        val rows = listOf(Triple("auto", "Automatic", "Best installed layer for the version: MobileGlues for 1.17+, gl4es for older.")) +
+        val rows = listOf(Triple("auto", "Automatic", "Picks for you: gl4es for 1.16 and older; for 1.17+ MobileGlues, or Krypton on low-end phones.")) +
             dev.swift.android.Renderer.values().map { Triple(it.id, it.label, it.summary) }
         rows.forEach { (id, label, summary) ->
             val r = dev.swift.android.Renderer.values().firstOrNull { it.id == id }

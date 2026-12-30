@@ -96,7 +96,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val totalMb = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / 1048576
         val heap = (totalMb * 2 / 5).coerceIn(768, 3072)
-        val renderer = Renderer.choose(Prefs(this).renderer, version, components)
+        val renderer = Renderer.choose(Prefs(this).renderer, version, components, Renderer.lowEnd(this, Prefs(this).profile))
         if (renderer == null) { fail("No graphics layer installed. Install one in Settings > Renderer."); return }
         val gl4es = renderer.file(components).path
         log.appendText("[swift] renderer: ${renderer.label}\n")

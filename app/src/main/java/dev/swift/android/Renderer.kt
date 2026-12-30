@@ -7,9 +7,9 @@ import java.io.File
  * plain gl4es (OpenGL 2.1) cannot give, so those versions need MobileGlues or Krypton (NG-GL4ES).
  */
 enum class Renderer(val id: String, val label: String, val summary: String, val component: String, val lib: String) {
-    GL4ES("gl4es", "gl4es", "OpenGL 2.1. Fast and light. For Minecraft 1.16 and older.", "gl4es-114", "lib/libgl4es_114.so"),
-    KRYPTON("krypton", "Krypton (NG-GL4ES)", "OpenGL 3.1 on top of gl4es. For 1.17 and newer.", "ng-gl4es", "lib/libng_gl4es.so"),
-    MOBILEGLUES("mobileglues", "MobileGlues", "OpenGL 4.0 on top of OpenGL ES 3. Best coverage for 1.17 and newer.", "mobileglues", "lib/libmobileglues.so");
+    GL4ES("gl4es", "gl4es", "Low-end. OpenGL 2.1, the lightest and fastest. For Minecraft 1.16 and older.", "gl4es-114", "lib/libgl4es_114.so"),
+    KRYPTON("krypton", "Krypton (NG-GL4ES)", "Mid-range. OpenGL 3.1 on top of gl4es, lighter than MobileGlues. For 1.17 and newer.", "ng-gl4es", "lib/libng_gl4es.so"),
+    MOBILEGLUES("mobileglues", "MobileGlues", "High-end. OpenGL 4.0 on top of OpenGL ES 3, the most compatible. For 1.17 and newer.", "mobileglues", "lib/libmobileglues.so");
 
     fun file(components: File) = File(components, "$component/$lib")
     fun installed(components: File) = file(components).isFile
@@ -22,6 +22,13 @@ enum class Renderer(val id: String, val label: String, val summary: String, val 
     }
 
     companion object {
+        fun lowEnd(ctx: android.content.Context, profile: String): Boolean {
+            if (profile == "low_end") return true
+            if (profile != "auto") return false
+            val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            return android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem < 4L * 1024 * 1024 * 1024
+        }
+
         /** True for versions that need more than OpenGL 2.1: every release from 1.17 on, and all snapshots after it. */
         fun needsModernGl(version: String): Boolean {
             val m = Regex("^1\\.(\\d+)").find(version) ?: return !version.startsWith("1.")
@@ -29,10 +36,15 @@ enum class Renderer(val id: String, val label: String, val summary: String, val 
         }
 
         /** The renderer to use: the player's choice, or the best installed one for this version. Null if none is installed. */
-        fun choose(pref: String, version: String, components: File): Renderer? {
+        fun choose(pref: String, version: String, components: File, lowEnd: Boolean = false): Renderer? {
             values().firstOrNull { it.id == pref && it.installed(components) }?.let { return it }
-            val order = if (needsModernGl(version)) listOf(MOBILEGLUES, KRYPTON, GL4ES) else listOf(GL4ES, KRYPTON, MOBILEGLUES)
+            val order = when {
+                !needsModernGl(version) -> listOf(GL4ES, KRYPTON, MOBILEGLUES)
+                lowEnd -> listOf(KRYPTON, MOBILEGLUES, GL4ES)
+                else -> listOf(MOBILEGLUES, KRYPTON, GL4ES)
+            }
             return order.firstOrNull { it.installed(components) }
         }
     }
+
 }

@@ -201,7 +201,7 @@ object NativeBridge {
     }
     private fun need(): Unit { if (!isAvailable) throw java.io.IOException("Native core not loaded: ${loadError ?: "unknown"}") }
 
-    data class ContentHit(val id: String, val title: String, val description: String, val author: String, val downloads: Long)
+    data class ContentHit(val id: String, val title: String, val description: String, val author: String, val downloads: Long, val iconUrl: String? = null)
     data class ContentPick(val version: String, val url: String, val filename: String, val sha512: String, val size: Long)
     data class ContentFile(val name: String, val size: Long)
 
@@ -210,7 +210,7 @@ object NativeBridge {
     fun contentParseSearch(body: String): List<ContentHit> {
         need()
         val a = okOf(nativeContentParseSearch(body)) as org.json.JSONArray
-        return (0 until a.length()).map { a.getJSONObject(it).let { o -> ContentHit(o.getString("id"), o.getString("title"), o.optString("description"), o.optString("author"), o.optLong("downloads")) } }
+        return (0 until a.length()).map { a.getJSONObject(it).let { o -> ContentHit(o.getString("id"), o.getString("title"), o.optString("description"), o.optString("author"), o.optLong("downloads"), o.optString("icon_url").takeIf { u -> u.isNotEmpty() && u != "null" }) } }
     }
     fun contentPick(body: String, kind: String): ContentPick {
         need()

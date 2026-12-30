@@ -163,7 +163,7 @@ pub fn content_versions_url(id: &str, mc: &str, loader: &str, kind: &str) -> Str
 }
 pub fn content_parse_search(body: &str) -> String {
     match swift_content::parse_search(body) {
-        Ok(h) => ok(Value::Array(h.iter().map(|h| json!({ "id": h.id, "title": h.title, "description": h.description, "author": h.author, "downloads": h.downloads })).collect())),
+        Ok(h) => ok(Value::Array(h.iter().map(|h| json!({ "id": h.id, "title": h.title, "description": h.description, "author": h.author, "downloads": h.downloads, "icon_url": h.icon_url })).collect())),
         Err(e) => err(e),
     }
 }

@@ -70,7 +70,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
             val version = installed.firstOrNull { it.id == selected } ?: installed.firstOrNull()
             val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
             val compsDir = File(ctx.filesDir, "components")
-            val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir) }
+            val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir, dev.swift.android.Renderer.lowEnd(ctx, prefs.profile)) }
             val graphicsReady = comps.firstOrNull { it.id == "lwjgl-3.3.3" }?.installed == true && renderer != null
             val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
             val canPlay = account != null && version != null && javaHome != null && graphicsReady

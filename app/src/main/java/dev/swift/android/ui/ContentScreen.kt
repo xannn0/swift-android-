@@ -11,7 +11,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -116,59 +120,67 @@ fun ContentScreen(kind: String) {
                 }
                 Chip("Search", false) { searchTick++ }
             }
-            if (kind == "mod") Text("Mods only take effect once the game can launch, and they need their loader installed. Swift can't install loaders yet.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            if (kind == "mod") Text("Mods need their loader installed in the version. Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 11.sp)
             when {
                 loading -> Text("Searching…", color = SwiftColors.TextSecondary, fontSize = 13.sp)
                 message != null -> Text(message!!, color = SwiftColors.TextSecondary, fontSize = 13.sp)
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxSize()) {
                 items(hits, key = { it.id }) { h ->
-                    SwiftCard(Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(h.title, color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("by ${h.author}  ·  ${count(h.downloads)} downloads", color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
-                                Text(h.description, color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (busyId == h.id) {
-                                val p = progress
-                                Text(if (p != null && p.total > 0) "${p.downloaded * 100 / p.total}%" else "…", color = SwiftColors.Accent, fontSize = 13.sp)
-                            } else Chip("Install", false) {
-                                if (busyId != null) return@Chip
-                                busyId = h.id; message = null
-                                scope.launch {
-                                    try {
-                                        val name = withContext(Dispatchers.IO) {
-                                            val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, profile, useLoader, kind), appVersion)
-                                            val pick = NativeBridge.contentPick(body, kind)
-                                            NativeBridge.contentInstall(kind, pick, dir.path)
-                                            pick.filename
-                                        }
-                                        files = NativeBridge.contentList(dir.path)
-                                        message = "Installed $name into $profile."
-                                    } catch (e: Exception) { message = "Couldn't install ${h.title}: ${e.message}" }
-                                    busyId = null
-                                }
-                            }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RemoteIcon(h.iconUrl, h.title)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(h.title, color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.description, color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${h.author}  ·  ${count(h.downloads)} downloads", color = SwiftColors.Disabled, fontSize = 11.sp, maxLines = 1)
                         }
+                        if (busyId == h.id) {
+                            val p = progress
+                            Text(if (p != null && p.total > 0) "${p.downloaded * 100 / p.total}%" else "…", color = SwiftColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        } else Box(
+                            Modifier.size(38.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape)
+                                .pressScale {
+                                    if (busyId != null) return@pressScale
+                                    busyId = h.id; message = null
+                                    scope.launch {
+                                        try {
+                                            val name = withContext(Dispatchers.IO) {
+                                                val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, profile, useLoader, kind), appVersion)
+                                                val pick = NativeBridge.contentPick(body, kind)
+                                                NativeBridge.contentInstall(kind, pick, dir.path)
+                                                pick.filename
+                                            }
+                                            files = NativeBridge.contentList(dir.path)
+                                            message = "Installed $name into $profile."
+                                        } catch (e: Exception) { message = "Couldn't install ${h.title}: ${e.message}" }
+                                        busyId = null
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Add, "Install ${h.title}", tint = SwiftColors.Accent) }
                     }
                 }
             }
         }
-        SwiftCard(Modifier.weight(2f).fillMaxHeight(), title = "INSTALLED IN $profile") {
-            if (files.isEmpty()) Text("No ${nounOf(kind)} yet.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(2f).fillMaxHeight().background(SwiftColors.Card, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("INSTALLED IN $profile", color = SwiftColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+            if (files.isEmpty()) Text("Nothing yet. Tap + on a result to add it.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(files, key = { it.name }) { f ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Check, null, tint = SwiftColors.Accent, modifier = Modifier.size(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(f.name, color = SwiftColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(size(f.size), color = SwiftColors.TextSecondary, fontSize = 11.sp)
                         }
-                        Chip(if (confirm == f.name) "Sure?" else "Remove", confirm == f.name) {
-                            if (confirm == f.name) {
-                                try { NativeBridge.contentRemove(dir.path, f.name); files = NativeBridge.contentList(dir.path) } catch (e: Exception) { message = "Couldn't remove: ${e.message}" }
-                                confirm = null
-                            } else confirm = f.name
+                        if (confirm == f.name) Chip("Remove?", true) {
+                            try { NativeBridge.contentRemove(dir.path, f.name); files = NativeBridge.contentList(dir.path) } catch (e: Exception) { message = "Couldn't remove: ${e.message}" }
+                            confirm = null
+                        } else Box(Modifier.size(32.dp).pressScale { confirm = f.name }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Delete, "Remove ${f.name}", tint = SwiftColors.TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
