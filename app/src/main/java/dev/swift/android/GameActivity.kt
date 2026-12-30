@@ -44,7 +44,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 11f; typeface = Typeface.MONOSPACE
             setPadding(24, 16, 24, 16); text = "Starting Minecraft…"
             setOnLongClickListener {
-                val full = runCatching { log.readText() }.getOrDefault("")
+                val mg = File(filesDir, "mobileglues/latest.log").takeIf { it.isFile }?.let { runCatching { it.readText().takeLast(6000) }.getOrNull() }
+                val full = runCatching { log.readText() }.getOrDefault("") + (if (mg != null) "\n--- MobileGlues latest.log ---\n$mg" else "")
                 (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("Swift game log", full))
                 android.widget.Toast.makeText(this@GameActivity, "Full log copied", android.widget.Toast.LENGTH_SHORT).show()

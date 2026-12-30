@@ -53,7 +53,9 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
         GameBridge.loadError?.let { text.text = "Game window library didn't load: $it\n\nTap to close."; return }
         val java = intent.getStringExtra(JAVA_HOME) ?: return
         val components = File(filesDir, "components")
-        val gl4es = File(components, "gl4es-114/lib/libgl4es_114.so").path
+        val renderer = Renderer.choose(Prefs(this).renderer, "1.21.4", components)
+        if (renderer == null) { text.text = "No graphics layer installed.\n\nTap to close."; return }
+        val gl4es = renderer.file(components).path
         val lwjglJars = File(components, "lwjgl-3.3.3/jars")
         val natives = File(components, "lwjgl-3.3.3/natives").path
         val nativeLibs = applicationInfo.nativeLibraryDir
@@ -70,6 +72,7 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
             "-Djava.library.path=$nativeLibs:$natives",
             "-Djava.io.tmpdir=${tmp.path}",
             "-Dorg.lwjgl.librarypath=$natives",
+        ) + renderer.env(filesDir).map { (k, v) -> "-Dswift.env.$k=$v" } + listOf(
             "-Dorg.lwjgl.glfw.libname=$nativeLibs/libpojavexec.so",
             "-Dorg.lwjgl.opengl.libname=$gl4es",
             "-Dorg.lwjgl.system.allocator=system",
@@ -78,7 +81,7 @@ class GameWindowTestActivity : Activity(), SurfaceHolder.Callback {
         )
         // Written first, so if the process dies the log still says what was being started.
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
-        log.writeText("[swift] Swift Android $ver\n[swift] java: $java\n[swift] size: ${width}x$height\n[swift] classpath: $cp\n[swift] starting…\n")
+        log.writeText("[swift] Swift Android $ver\n[swift] renderer: ${renderer.label}\n[swift] java: $java\n[swift] size: ${width}x$height\n[swift] classpath: $cp\n[swift] starting…\n")
         Thread {
             val result = NativeBridge.runJava(java, args, log.path)
             finished = true

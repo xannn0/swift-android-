@@ -69,7 +69,7 @@ fun ComponentsCard() {
                 }
             }
         }
-        val ready = listOf("lwjgl-3.3.3", "gl4es-114").all { id -> list.any { it.id == id && it.installed } }
+        val ready = list.any { it.id == "lwjgl-3.3.3" && it.installed } && listOf("gl4es-114", "ng-gl4es", "mobileglues").any { id -> list.any { it.id == id && it.installed } }
         val runtimes = NativeBridge.installedJavaMajors(File(ctx.filesDir, "runtimes").path)
         val javaMajor = runtimes.filter { it >= 17 }.minOrNull()
         val javaHome = javaMajor?.let { NativeBridge.runtimeHome(it, File(ctx.filesDir, "runtimes").path) }
@@ -79,7 +79,7 @@ fun ComponentsCard() {
                 Text("Game window test", color = SwiftColors.TextPrimary, fontSize = 14.sp)
                 Text(
                     when {
-                        !ready -> "Install LWJGL and gl4es first."
+                        !ready -> "Install LWJGL and a renderer first."
                         javaHome == null -> "Install Java 17 or newer in Settings > Game first."
                         else -> "Starts Java ${javaMajor} with LWJGL, opens a window through Swift's graphics bridge and shows its FPS for 5 seconds. Not Minecraft."
                     },
