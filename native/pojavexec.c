@@ -168,7 +168,21 @@ static jlong g_cbwin;
 static volatile int g_ready, g_grab;
 static double g_cx, g_cy;
 
-GLFW(void, nativeInitializeGLFWNativeBridge) { (void)env; (void)cls; }
+// Runs while the patched GLFW class is still initialising. It reads the window size from a static that only the
+// launcher can set, through GLFW.internalChangeMonitorSize. Without this the size stays 0 and Minecraft ends up with a
+// 1x1 viewport: it runs and plays sound but draws nothing.
+GLFW(void, nativeInitializeGLFWNativeBridge) {
+    int w = 0, h = 0;
+    pthread_mutex_lock(&lock);
+    if (g_win) { w = ANativeWindow_getWidth(g_win); h = ANativeWindow_getHeight(g_win); }
+    pthread_mutex_unlock(&lock);
+    if (w <= 0 || h <= 0) { LOG("window size unknown when GLFW started"); return; }
+    jmethodID m = (*env)->GetStaticMethodID(env, cls, "internalChangeMonitorSize", "(II)V");
+    if (!m) { (*env)->ExceptionClear(env); LOG("GLFW.internalChangeMonitorSize not found"); return; }
+    (*env)->CallStaticVoidMethod(env, cls, m, (jint)w, (jint)h);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
+    LOG("window size %dx%d", w, h);
+}
 GLFW(jlong, nglfwSetCharCallback, jlong w, jlong f) { (void)env; (void)cls; g_cbwin = w; jlong old = (jlong)g_cb[1]; g_cb[1] = (void *)f; return old; }
 GLFW(jlong, nglfwSetCharModsCallback, jlong w, jlong f) { (void)env; (void)cls; g_cbwin = w; jlong old = (jlong)g_cb[2]; g_cb[2] = (void *)f; return old; }
 GLFW(jlong, nglfwSetCursorEnterCallback, jlong w, jlong f) { (void)env; (void)cls; g_cbwin = w; jlong old = (jlong)g_cb[3]; g_cb[3] = (void *)f; return old; }
