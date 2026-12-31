@@ -33,6 +33,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var started = false
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var finished = false
+    private val classFile get() = File(filesDir, "logs/classload.log")
+    private var lastLogLen = -1L
+    private var lastGrowth = 0L
+    private var stallReported = false
     private var logPinned = false
     private lateinit var fps: TextView
     private lateinit var menu: LinearLayout
@@ -97,6 +101,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val tmp = File(cacheDir, "jvm-tmp").also { it.mkdirs() }
         log.parentFile?.mkdirs(); log.delete()
         val crashFile = File(filesDir, "logs/game-crash.log").also { it.delete() }
+        classFile.delete()
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
         log.writeText("[swift] Swift Android $ver, Minecraft $version\n")
         if (account == null) { fail("No account selected."); return }
@@ -126,6 +131,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
         val jvmArgs = listOf(
             "-Xmx${heap}M", "-Xss1M", "-XX:ErrorFile=${crashFile.path}",
+            // Records every class the JVM loads, so a silent stall can be traced to the exact point it stopped.
+            "-Xlog:class+load=info:file=${classFile.path}:none",
             "-Djava.io.tmpdir=${tmp.path}", "-Duser.dir=${instance.path}", "-Djna.tmpdir=${tmp.path}",
             "-Dorg.lwjgl.librarypath=$natives",
             // Renderer environment: the runner turns -Dswift.env.NAME=VALUE into an environment variable before Java starts.
@@ -174,7 +181,21 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (lastFrameTime != 0L && now > lastFrameTime) fps.text = "☰  FPS: ${((fr - lastFrames) * 1000 / (now - lastFrameTime))}"
         lastFrames = fr; lastFrameTime = now
         if (!finished && fr > 30 && !logPinned) text.alpha = 0f
+        stallWatch(now, fr)
         if (!finished) ui.postDelayed({ poll() }, 500)
+    }
+
+    /** If Java says nothing for 20 seconds and nothing is drawn, write down where it is, so the log explains the stall. */
+    private fun stallWatch(now: Long, frames: Long) {
+        val len = log.length() + classFile.length()
+        if (len != lastLogLen) { lastLogLen = len; lastGrowth = now; return }
+        if (finished || stallReported || frames > 0 || now - lastGrowth < 20_000) return
+        stallReported = true
+        val loaded = runCatching { classFile.readLines() }.getOrDefault(emptyList())
+        val threads = runCatching { File("/proc/self/status").readLines().firstOrNull { it.startsWith("Threads:") } }.getOrNull()
+        val crash = File(filesDir, "logs/game-crash.log").takeIf { it.isFile }?.let { runCatching { it.readLines().take(14).joinToString("\n") }.getOrNull() }
+        log.appendText("[swift] STALL: no Java output for 20 s. ${loaded.size} classes loaded; last: ${loaded.takeLast(3).joinToString(" | ")}\n[swift] ${threads ?: "threads: ?"}\n" +
+            (if (crash != null) "[swift] hs_err:\n$crash\n" else "[swift] no JVM crash file\n"))
     }
 
     // Hardware keyboard: the common keys, as real GLFW keys, plus typed characters for chat and signs.
