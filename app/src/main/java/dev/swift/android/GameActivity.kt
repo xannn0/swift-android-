@@ -37,6 +37,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var lastLogLen = -1L
     private var lastGrowth = 0L
     private var stallReported = false
+    private var instanceDir: File? = null
+
+    /** Newer Minecraft versions write their log only to the instance's logs/latest.log, not to the console. */
+    private fun gameLogTail(chars: Int): String? =
+        instanceDir?.let { File(it, "logs/latest.log") }?.takeIf { it.isFile }?.let { runCatching { it.readText().takeLast(chars) }.getOrNull() }
+    private fun classTail(n: Int): String? = runCatching { classFile.readLines().let { "${it.size} classes loaded; last: " + it.takeLast(n).joinToString(" | ") } }.getOrNull()
     private var logPinned = false
     private lateinit var fps: TextView
     private lateinit var menu: LinearLayout
@@ -98,6 +104,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val natives = File(components, "lwjgl-3.3.3/natives").path
         val nativeLibs = applicationInfo.nativeLibraryDir
         val instance = File(filesDir, "instances/$version").also { it.mkdirs() }
+        instanceDir = instance
         val tmp = File(cacheDir, "jvm-tmp").also { it.mkdirs() }
         log.parentFile?.mkdirs(); log.delete()
         val crashFile = File(filesDir, "logs/game-crash.log").also { it.delete() }
@@ -158,7 +165,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private fun copyLog() {
         val mg = File(filesDir, "mobileglues/latest.log").takeIf { it.isFile }?.let { runCatching { it.readText().takeLast(6000) }.getOrNull() }
-        val full = runCatching { log.readText() }.getOrDefault("") + (if (mg != null) "\n--- MobileGlues latest.log ---\n$mg" else "")
+        val gl = gameLogTail(8000)
+        val full = runCatching { log.readText() }.getOrDefault("") + (classTail(5)?.let { "\n--- JVM: $it" } ?: "") +
+            (if (gl != null) "\n--- Minecraft logs/latest.log (end) ---\n$gl" else "\n--- no Minecraft logs/latest.log ---") + (if (mg != null) "\n--- MobileGlues latest.log ---\n$mg" else "")
         (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Swift game log", full))
         android.widget.Toast.makeText(this, "Full log copied", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -189,12 +198,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun stallWatch(now: Long, frames: Long) {
         val len = log.length() + classFile.length()
         if (len != lastLogLen) { lastLogLen = len; lastGrowth = now; return }
-        if (finished || stallReported || frames > 0 || now - lastGrowth < 20_000) return
+        if (finished || stallReported || frames > 0 || now - lastGrowth < 12_000) return
         stallReported = true
         val loaded = runCatching { classFile.readLines() }.getOrDefault(emptyList())
         val threads = runCatching { File("/proc/self/status").readLines().firstOrNull { it.startsWith("Threads:") } }.getOrNull()
         val crash = File(filesDir, "logs/game-crash.log").takeIf { it.isFile }?.let { runCatching { it.readLines().take(14).joinToString("\n") }.getOrNull() }
-        log.appendText("[swift] STALL: no Java output for 20 s. ${loaded.size} classes loaded; last: ${loaded.takeLast(3).joinToString(" | ")}\n[swift] ${threads ?: "threads: ?"}\n" +
+        log.appendText("[swift] STALL: no Java output for 12 s. ${loaded.size} classes loaded; last: ${loaded.takeLast(3).joinToString(" | ")}\n[swift] ${threads ?: "threads: ?"}\n" +
+            (gameLogTail(2500)?.let { "[swift] Minecraft log (end):\n$it\n" } ?: "") +
             (if (crash != null) "[swift] hs_err:\n$crash\n" else "[swift] no JVM crash file\n"))
     }
 
