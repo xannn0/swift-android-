@@ -27,6 +27,7 @@ class ControlLayout private constructor(private val ctx: Context) {
     var scale = 1f          // 0.7 .. 1.5, all buttons
     var sensitivity = 1.4f  // game pixels per touch pixel
     var longPressMs = 380   // how long to hold before attack is held (break blocks)
+    var joystick = false    // floating move stick on the left; off = D-pad buttons like Pojav
     var gestures = true     // tap to attack, hold to break; off = only the buttons act
 
     private val sp get() = ctx.getSharedPreferences("swift", Context.MODE_PRIVATE)
@@ -44,7 +45,7 @@ class ControlLayout private constructor(private val ctx: Context) {
         val list = buttons
         if (list == null) e.remove("controls_buttons") else e.putString("controls_buttons", buttonsJson(list).toString())
         e.putFloat("controls_opacity", opacity).putFloat("controls_scale", scale).putFloat("controls_sens", sensitivity)
-            .putInt("controls_longpress", longPressMs).putBoolean("controls_gestures", gestures).apply()
+            .putInt("controls_longpress", longPressMs).putBoolean("controls_joystick", joystick).putBoolean("controls_gestures", gestures).apply()
     }
 
     /** The layout as text the player can copy and share. */
@@ -62,13 +63,14 @@ class ControlLayout private constructor(private val ctx: Context) {
         const val HOLD = 0   // down while touched
         const val TAP = 1    // a quick press and release
         const val TOGGLE = 2 // tap to hold it down, tap again to let go
+        const val HIDE_GUI = -2   // not a key: hides every other on-screen button
         const val ROUND = 0; const val SQUARE = 1; const val TEXT = 2
         val SHAPES = listOf("Round", "Rounded square", "Text only")
         val MODES = listOf("Hold" to HOLD, "Tap" to TAP, "Toggle" to TOGGLE)
 
         /** Every key a button can send, by the name the player sees. */
         val KEYS: List<Pair<String, Int>> = buildList {
-            add("Space" to 32); add("Left Shift" to 340); add("Left Ctrl" to 341); add("Left Alt" to 342); add("Tab" to 258)
+            add("Hide/show buttons" to HIDE_GUI); add("Space" to 32); add("Left Shift" to 340); add("Left Ctrl" to 341); add("Left Alt" to 342); add("Tab" to 258)
             add("Enter" to 257); add("Escape" to 256); add("Backspace" to 259)
             for (c in 'A'..'Z') add("$c" to c.code)
             for (c in '0'..'9') add("$c" to c.code)
@@ -99,6 +101,9 @@ class ControlLayout private constructor(private val ctx: Context) {
             l.sensitivity = sp.getFloat("controls_sens", 1.4f).coerceIn(0.4f, 4f)
             l.longPressMs = sp.getInt("controls_longpress", 380).coerceIn(150, 900)
             l.gestures = sp.getBoolean("controls_gestures", true)
+            l.joystick = sp.getBoolean("controls_joystick", false)
+            // v0.6.3 replaced the default layout with a Pojav-style one. Layouts saved before that are dropped once, as the player asked.
+            if (sp.getInt("controls_ver", 0) < 3) sp.edit().remove("controls_buttons").remove("controls_items").putInt("controls_ver", 3).apply()
             try {
                 val s = sp.getString("controls_buttons", null)
                 if (s != null) {

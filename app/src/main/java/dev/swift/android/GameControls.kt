@@ -52,6 +52,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     private var downTime = 0L
     private var moved = false
     private var holdingAttack = false
+    private var guiHidden = false
     private var curX = -1f; private var curY = -1f
     private val ptr = android.graphics.Path()
     private val ptrFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
@@ -71,29 +72,38 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         if (stickPointer < 0) { stickX = m + stickR + 28 * d; stickY = height - m - stickR - 20 * d; thumbX = stickX; thumbY = stickY }
     }
 
-    /** The default buttons, placed for this screen (and where the player had put them before v0.5.12, if they had). */
+    /** The default buttons, laid out like Pojav: D-pad on the left, jump/hit/use on the right, key row along the top. */
     private fun defaultButtons(): MutableList<ControlLayout.Spec> {
-        val w = width.toFloat(); val h = height.toFloat(); val m = 14f * d; val big = 38f * d
+        val w = width.toFloat(); val h = height.toFloat(); val m = 14f * d
         val out = ArrayList<ControlLayout.Spec>()
-        fun add(id: String, label: String, key: Int, mouse: Int, mode: Int, x: Float, y: Float, r: Float, square: Boolean = false, menu: Boolean = false) {
-            val lg = layout.legacy[if (square) "HOTBAR" else id]
-            var fx = x / w; var fy = y / h; var sc = r / baseR; var vis = true
-            if (lg != null) {
-                if (square) { fx += lg[0] - 0.5f; fy = lg[1] } else { fx = lg[0]; fy = lg[1] }
-                sc *= lg[2]; vis = lg[3] > 0.5f
-            }
-            out.add(ControlLayout.Spec(id, label, key, mouse, mode, if (square) ControlLayout.SQUARE else ControlLayout.ROUND, fx.coerceIn(0.02f, 0.98f), fy.coerceIn(0.03f, 0.97f), sc, vis, 1f, true, menu))
+        fun add(id: String, label: String, key: Int, mouse: Int, mode: Int, x: Float, y: Float, r: Float, shape: Int = ControlLayout.ROUND, menu: Boolean = false, game: Boolean = true) =
+            out.add(ControlLayout.Spec(id, label, key, mouse, mode, shape, (x / w).coerceIn(0.02f, 0.98f), (y / h).coerceIn(0.03f, 0.97f), r / baseR, true, 1f, game, menu))
+        // Left: movement D-pad with sprint in the middle (hidden if the move stick is on).
+        val cx = m + 84 * d; val cy = h - m - 84 * d
+        if (!layout.joystick) {
+            add("W", "W", 87, -1, ControlLayout.HOLD, cx, cy - 54 * d, 24 * d)
+            add("S", "S", 83, -1, ControlLayout.HOLD, cx, cy + 54 * d, 24 * d)
+            add("A", "A", 65, -1, ControlLayout.HOLD, cx - 54 * d, cy, 24 * d)
+            add("D", "D", 68, -1, ControlLayout.HOLD, cx + 54 * d, cy, 24 * d)
+            add("SPRINT", "RUN", 341, -1, ControlLayout.TOGGLE, cx, cy, 20 * d)
         }
-        add("JUMP", "JUMP", 32, -1, ControlLayout.HOLD, w - m - big - 8 * d, h - m - big - 8 * d, big)
-        add("SNEAK", "SNEAK", 340, -1, ControlLayout.HOLD, w - m - big * 3 - 22 * d, h - m - big * 0.8f, big * 0.8f)
-        add("USE", "USE", -1, 1, ControlLayout.HOLD, w - m - big - 8 * d, h - m - big * 3 - 22 * d, big * 0.9f)
-        add("HIT", "HIT", -1, 0, ControlLayout.HOLD, w - m - big * 3 - 30 * d, h - m - big * 2.2f - 20 * d, big * 0.95f)
-        var x = w - m - 22 * d
-        for ((l, k) in listOf("II" to 256, "INV" to 69, "CHAT" to 84, "DROP" to 81, "VIEW" to 294)) {
-            add(l, l, k, -1, ControlLayout.TAP, x, m + 22 * d, 22 * d, menu = (l == "II")); x -= 52 * d
+        // Right: jump, hit, use, sneak.
+        add("JUMP", "JUMP", 32, -1, ControlLayout.HOLD, w - m - 48 * d, h - m - 48 * d, 40 * d)
+        add("SNEAK", "SNEAK", 340, -1, ControlLayout.HOLD, w - m - 144 * d, h - m - 40 * d, 30 * d)
+        add("HIT", "HIT", -1, 0, ControlLayout.HOLD, w - m - 50 * d, h - m - 158 * d, 34 * d)
+        add("USE", "USE", -1, 1, ControlLayout.HOLD, w - m - 134 * d, h - m - 138 * d, 30 * d)
+        // Top left: the keys Pojav puts there.
+        var x = m + 24 * d
+        for ((l, k) in listOf("ESC" to 256, "F3" to 292, "F5" to 294, "TAB" to 258, "CHAT" to 84)) {
+            add(l, l, k, -1, ControlLayout.TAP, x, m + 22 * d, 20 * d, ControlLayout.SQUARE, menu = (l == "ESC")); x += 50 * d
         }
-        val step = 2 * 21f * d + 4 * d
-        for (i in 1..9) add("H$i", "$i", 48 + i, -1, ControlLayout.TAP, w / 2f + (i - 5) * step, h - m - 21 * d, 21 * d, square = true)
+        add("GUI", "GUI", ControlLayout.HIDE_GUI, -1, ControlLayout.TAP, x, m + 22 * d, 20 * d, ControlLayout.SQUARE, menu = false)
+        // Top right.
+        var rx = w - m - 24 * d
+        for ((l, k) in listOf("INV" to 69, "DROP" to 81, "SWAP" to 70)) { add(l, l, k, -1, ControlLayout.TAP, rx, m + 22 * d, 20 * d, ControlLayout.SQUARE); rx -= 50 * d }
+        // Hotbar slots, just above Minecraft's own hotbar.
+        val step = 2 * 16f * d + 4 * d
+        for (i in 1..9) add("H$i", "$i", 48 + i, -1, ControlLayout.TAP, w / 2f + (i - 5) * step, h - 86 * d, 16 * d, ControlLayout.SQUARE)
         return out
     }
 
@@ -178,7 +188,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     }
 
     /** A button shows in the game, in menus, or both, as the player chose. */
-    private fun shown(s: ControlLayout.Spec) = s.visible && (if (GameBridge.grabbing) s.inGame else s.inMenu)
+    private fun shown(s: ControlLayout.Spec) = s.visible && (if (GameBridge.grabbing) s.inGame else s.inMenu) && (!guiHidden || s.key == ControlLayout.HIDE_GUI)
 
     private fun hit(x: Float, y: Float): Btn? = btns.lastOrNull { shown(it.spec) && hypot(x - it.cx, y - it.cy) <= it.r + 6 * d }
 
@@ -186,6 +196,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
 
     private fun touchDown(b: Btn) {
         b.pressed = true
+        if (b.spec.key == ControlLayout.HIDE_GUI) { guiHidden = !guiHidden; return }
         when (b.spec.mode) {
             ControlLayout.HOLD -> send(b.spec, true)
             ControlLayout.TOGGLE -> { b.latched = !b.latched; send(b.spec, b.latched) }
@@ -194,6 +205,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
 
     private fun touchUp(b: Btn) {
         b.pressed = false
+        if (b.spec.key == ControlLayout.HIDE_GUI) return
         when (b.spec.mode) {
             ControlLayout.HOLD -> send(b.spec, false)
             ControlLayout.TAP -> { send(b.spec, true); send(b.spec, false) }
@@ -208,7 +220,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                 val id = e.getPointerId(idx); val x = e.getX(idx); val y = e.getY(idx)
                 val b = hit(x, y)
                 if (b != null) { b.pointer = id; touchDown(b) }
-                else if (GameBridge.grabbing && x < width * 0.38f && y > height * 0.3f && stickPointer < 0) {
+                else if (layout.joystick && !guiHidden && GameBridge.grabbing && x < width * 0.38f && y > height * 0.3f && stickPointer < 0) {
                     stickPointer = id; stickX = x; stickY = y; thumbX = x; thumbY = y
                 } else if (lookPointer < 0) {
                     lookPointer = id; lastX = x; lastY = y; downX = x; downY = y; downTime = SystemClock.uptimeMillis(); moved = false
@@ -262,7 +274,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         if (editMode) { c.drawColor(0xFF0B1220.toInt()); val gp = Paint().apply { color = 0x14FFFFFF }; var gx = 0f; while (gx < width) { c.drawRect(gx, 0f, gx + 1, height.toFloat(), gp); gx += 40 * d }; var gy = 0f; while (gy < height) { c.drawRect(0f, gy, width.toFloat(), gy + 1, gp); gy += 40 * d } }
         val op = layout.opacity
         // Quiet by design: thin outlines and light text over the game, so you can see what you're playing.
-        if (inWorld || editMode) {
+        if (layout.joystick && !guiHidden && (inWorld || editMode)) {
             fill.alpha = (0x1C * op).toInt(); line.alpha = (0x66 * op).toInt(); fillOn.alpha = (0x88 * op).toInt()
             c.drawCircle(stickX, stickY, stickR, fill); c.drawCircle(stickX, stickY, stickR, line)
             c.drawCircle(thumbX, thumbY, stickR * 0.4f, fillOn)
