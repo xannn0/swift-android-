@@ -53,6 +53,7 @@ class ControlsEditorActivity : Activity() {
         val bigger = selPill("Bigger") { controls.resizeSelected(1.1f) }
         val smaller = selPill("Smaller") { controls.resizeSelected(0.9f) }
         val delete = selPill("Delete", danger = true) { controls.deleteSelected() }
+        val clone = selPill("Clone") { controls.cloneSelected() }
         sel.add(toggle)
         fun enable(on: Boolean) { for (v in sel) { v.isEnabled = on; v.alpha = if (on) 1f else 0.4f } }
         enable(false)
@@ -69,11 +70,27 @@ class ControlsEditorActivity : Activity() {
         val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (38 * d).toInt()).apply { marginEnd = (6 * d).toInt() } }
         bar.addView(name, lp())
         bar.addView(pill("Add", accent = true) { controls.addButton().let { editDialog(it) } }, lp())
-        for (v in listOf(edit, smaller, bigger, toggle, delete)) bar.addView(v, lp())
+        for (v in listOf(edit, clone, smaller, bigger, toggle, delete)) bar.addView(v, lp())
+        bar.addView(pill("Copy") { copyLayout() }, lp())
+        bar.addView(pill("Paste") { pasteLayout() }, lp())
         bar.addView(pill("Reset all") { controls.resetLayout() }, lp())
         bar.addView(pill("Done", accent = true) { finish() }, lp())
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (14 * d).toInt() })
         setContentView(root)
+    }
+
+    private fun copyLayout() {
+        controls.layout.export().let {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Swift controls", it))
+        }
+        android.widget.Toast.makeText(this, "Layout copied. Paste it on another device, or keep it as a backup.", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun pasteLayout() {
+        val text = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        val n = controls.layout.import(text)
+        if (n < 0) android.widget.Toast.makeText(this, "The clipboard doesn't hold a Swift layout.", android.widget.Toast.LENGTH_LONG).show()
+        else { controls.refresh(); android.widget.Toast.makeText(this, "Loaded $n buttons.", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     private fun keyName(s: ControlLayout.Spec): String =
@@ -105,16 +122,34 @@ class ControlsEditorActivity : Activity() {
                 s.mode = ControlLayout.MODES[i].second; btn.text = ControlLayout.MODES[i].first
             }.show()
         }
-        choice("Shape", { if (s.square) "Square" else "Round" }) { btn ->
-            AlertDialog.Builder(this).setTitle("Shape").setItems(arrayOf("Round", "Square")) { _, i -> s.square = i == 1; btn.text = if (s.square) "Square" else "Round" }.show()
+        choice("Shape", { ControlLayout.SHAPES[s.shape.coerceIn(0, 2)] }) { btn ->
+            AlertDialog.Builder(this).setTitle("Shape").setItems(ControlLayout.SHAPES.toTypedArray()) { _, i -> s.shape = i; btn.text = ControlLayout.SHAPES[i] }.show()
         }
-        AlertDialog.Builder(this).setTitle("Edit button").setView(box)
-            .setPositiveButton("Save") { _, _ ->
+        fun slider(title: String, valueText: (Int) -> String, max: Int, start: Int, change: (Int) -> Unit) {
+            val t = TextView(this).apply { text = "$title: ${valueText(start)}"; textSize = 12f; setTextColor(0xFF666666.toInt()); setPadding(0, pad(14), 0, 0) }
+            box.addView(t)
+            box.addView(android.widget.SeekBar(this).apply {
+                this.max = max; progress = start
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, user: Boolean) { t.text = "$title: ${valueText(p)}"; change(p) }
+                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+                })
+            })
+        }
+        slider("Size", { "${40 + it * 5}%" }, 52, ((s.scale * 100 - 40) / 5).toInt().coerceIn(0, 52)) { s.scale = (40 + it * 5) / 100f }
+        slider("Opacity", { "${10 + it * 5}%" }, 18, ((s.opacity * 100 - 10) / 5).toInt().coerceIn(0, 18)) { s.opacity = (10 + it * 5) / 100f }
+        fun check(text: String, on: Boolean, set: (Boolean) -> Unit) = box.addView(android.widget.CheckBox(this).apply { this.text = text; isChecked = on; setOnCheckedChangeListener { _, v -> set(v) } })
+        box.addView(TextView(this).apply { text = "Show this button"; textSize = 12f; setTextColor(0xFF666666.toInt()); setPadding(0, pad(14), 0, 0) })
+        check("In the game", s.inGame) { s.inGame = it }
+        check("In menus", s.inMenu) { s.inMenu = it }
+        AlertDialog.Builder(this).setTitle("Edit button").setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Done") { _, _ ->
                 s.label = labelEdit.text.toString().trim().ifEmpty { shortLabel(keyName(s)) }
                 controls.refresh(); controls.layout.save()
                 controls.onSelect?.invoke(s)
             }
-            .setNegativeButton("Cancel", null).show()
+            .show()
     }
 
     private fun shortLabel(n: String) = when (n) {

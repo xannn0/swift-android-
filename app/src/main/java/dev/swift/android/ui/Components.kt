@@ -20,15 +20,15 @@ import androidx.compose.ui.unit.sp
 /** One spacing scale for the whole app: 12 between big blocks, 10 between cards, 6 inside a card. */
 object Gap { val block = 12.dp; val card = 10.dp; val inner = 6.dp }
 
-private val CardShape = RoundedCornerShape(16.dp)
+private val CardShape = RoundedCornerShape(20.dp)
 
 @Composable
 fun SwiftCard(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.background(SwiftColors.Card, CardShape).border(1.dp, SwiftColors.Border, CardShape).padding(14.dp),
+        modifier.background(SwiftColors.Card, CardShape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(Gap.inner),
     ) {
-        if (title != null) Text(title, color = SwiftColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+        if (title != null) Text(title.lowercase().replaceFirstChar { it.uppercase() }, color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         content()
     }
 }

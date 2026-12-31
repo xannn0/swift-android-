@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -74,18 +75,18 @@ fun SwiftApp(prefs: Prefs) {
     val dir = LocalLayoutDirection.current
     val cutout = WindowInsets.displayCutout
     val side = with(density) { maxOf(cutout.getLeft(density, dir), cutout.getRight(density, dir)).toDp() }
-    Column(
-        Modifier.fillMaxSize().background(SwiftColors.Background).padding(start = side + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(Gap.block),
+    Row(
+        Modifier.fillMaxSize().background(SwiftColors.Background).padding(start = side, end = side),
     ) {
-        TopBar(section, update.info?.version, onUpdate = { showUpdate = true }, onNavigate = { section = it })
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
+        NavRail(section, onNavigate = { section = it })
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Header(section, update.info?.version, onUpdate = { showUpdate = true })
             when (section) {
-                Section.Download -> Rail(DownloadTab.values().toList(), downloadTab, { it.label }, { it.icon }) { downloadTab = it }
-                Section.Settings -> Rail(SettingsTab.values().toList(), settingsTab, { it.label }, { it.icon }) { settingsTab = it }
+                Section.Download -> Tabs(DownloadTab.values().toList(), downloadTab, { it.label }) { downloadTab = it }
+                Section.Settings -> Tabs(SettingsTab.values().toList(), settingsTab, { it.label }) { settingsTab = it }
                 else -> {}
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (section) {
                     Section.Home -> HomeScreen(prefs, onNavigate = { section = it })
                     Section.Download -> DownloadScreen(downloadTab)
@@ -99,63 +100,47 @@ fun SwiftApp(prefs: Prefs) {
     if (showUpdate) UpdateDialog(update, onDismiss = { showUpdate = false })
 }
 
+/** Slim icon rail on the left: always there, one tap to anywhere. */
 @Composable
-private fun TopBar(section: Section, updateVersion: String?, onUpdate: () -> Unit, onNavigate: (Section) -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).background(SwiftColors.Surface, shape).border(1.dp, SwiftColors.Border, shape).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+private fun NavRail(section: Section, onNavigate: (Section) -> Unit) {
+    Column(
+        Modifier.width(84.dp).fillMaxHeight().background(SwiftColors.Surface).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (section == Section.Home) {
-            Text("SWIFT", color = SwiftColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, modifier = Modifier.padding(horizontal = 12.dp))
-        } else {
-            IconButton(Icons.Filled.ArrowBack, "Back", false) { onNavigate(Section.Home) }
-            IconButton(Icons.Filled.Home, "Home", false) { onNavigate(Section.Home) }
-            Spacer(Modifier.width(8.dp))
-            Row(
-                Modifier.height(34.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Text("SWIFT", color = SwiftColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, modifier = Modifier.padding(bottom = 8.dp))
+        listOf(Section.Home, Section.Download, Section.Accounts, Section.Performance, Section.Settings).forEach { s ->
+            val on = section == s
+            Column(
+                Modifier.width(68.dp).background(if (on) SwiftColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(16.dp))
+                    .clickableNoRipple { onNavigate(s) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Icon(section.icon, null, tint = SwiftColors.Accent, modifier = Modifier.size(18.dp))
-                Text(section.title, color = SwiftColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Icon(s.icon, contentDescription = s.title, tint = if (on) SwiftColors.Accent else SwiftColors.TextSecondary, modifier = Modifier.size(24.dp))
+                Text(s.title, fontSize = 10.sp, maxLines = 1, color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             }
-        }
-        Spacer(Modifier.weight(1f))
-        if (updateVersion != null) { UpdatePill(updateVersion, onUpdate); Spacer(Modifier.width(8.dp)) }
-        listOf(Section.Performance, Section.Accounts, Section.Download, Section.Settings).forEach { s ->
-            IconButton(s.icon, s.title, section == s) { onNavigate(s) }
         }
     }
 }
 
 @Composable
-private fun IconButton(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(40.dp).background(if (active) SwiftColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(12.dp)).clickableNoRipple(onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = if (active) SwiftColors.Accent else SwiftColors.TextSecondary, modifier = Modifier.size(22.dp)) }
+private fun Header(section: Section, updateVersion: String?, onUpdate: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (section == Section.Home) "Play" else section.title, color = SwiftColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        if (updateVersion != null) UpdatePill(updateVersion, onUpdate)
+    }
 }
 
-/** Compact side rail: icon and label side by side so five entries fit a short landscape screen without scrolling. */
+/** Plain text tabs with an underline for the current one. */
 @Composable
-private fun <T> Rail(items: List<T>, selected: T, label: (T) -> String, icon: (T) -> ImageVector, onSelect: (T) -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.width(150.dp).fillMaxHeight().background(SwiftColors.Surface, shape).border(1.dp, SwiftColors.Border, shape)
-            .verticalScroll(rememberScrollState()).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+private fun <T> Tabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         items.forEach { item ->
             val on = item == selected
-            Row(
-                Modifier.fillMaxWidth().height(44.dp).background(if (on) SwiftColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(12.dp))
-                    .clickableNoRipple { onSelect(item) }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(icon(item), contentDescription = null, tint = if (on) SwiftColors.Accent else SwiftColors.TextSecondary, modifier = Modifier.size(20.dp))
+            Column(Modifier.clickableNoRipple { onSelect(item) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label(item), fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, maxLines = 1)
+                    color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp))
+                Box(Modifier.height(2.dp).width(28.dp).background(if (on) SwiftColors.Accent else Color.Transparent, RoundedCornerShape(2.dp)))
             }
         }
     }

@@ -1,6 +1,8 @@
 package dev.swift.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,66 +39,68 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     val comps = remember { NativeBridge.components(File(ctx.filesDir, "components").path) }
     val runtimes = remember { NativeBridge.installedJavaMajors(File(ctx.filesDir, "runtimes").path) }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Gap.card),
-        ) {
-            SwiftCard(Modifier.fillMaxWidth().pressScale { onNavigate(Section.Accounts) }, title = "ACCOUNT") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(40.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                        Text((account?.name?.take(1) ?: "?").uppercase(), color = SwiftColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                    }
-                    Column {
-                        Text(account?.name ?: "No account", color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        if (account == null) Text("Tap to add one", color = SwiftColors.Warning, fontSize = 12.sp)
-                        else Text(if (account.kind == "offline") "Offline account" else account.kind, color = SwiftColors.TextSecondary, fontSize = 12.sp)
-                    }
+    val version = installed.firstOrNull { it.id == selected } ?: installed.firstOrNull()
+    val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
+    val compsDir = File(ctx.filesDir, "components")
+    val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir, dev.swift.android.Renderer.lowEnd(ctx, prefs.profile)) }
+    val graphicsReady = comps.firstOrNull { it.id == "lwjgl-3.3.3" }?.installed == true && renderer != null
+    val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
+    val canPlay = account != null && version != null && javaHome != null && graphicsReady
+    val soundReady = comps.firstOrNull { it.id == "openal-soft" }?.installed == true
+
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        // Left: who is playing, what they are playing, and what it will run on.
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap.card)) {
+            Row(
+                Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(20.dp)).clickable { onNavigate(Section.Accounts) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(Modifier.size(48.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text((account?.name?.take(1) ?: "?").uppercase(), color = SwiftColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(account?.name ?: "No account", color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (account == null) "Tap to add one" else if (account.kind == "offline") "Offline account" else account.kind,
+                        color = if (account == null) SwiftColors.Warning else SwiftColors.TextSecondary, fontSize = 12.sp)
                 }
             }
-            SwiftCard(Modifier.fillMaxWidth().pressScale { onNavigate(Section.Download) }, title = "GAME") {
-                KeyValue("Version", if (installed.isEmpty()) "None installed" else (installed.firstOrNull { it.id == selected } ?: installed[0]).id)
-                (installed.firstOrNull { it.id == selected } ?: installed.firstOrNull())?.let { v ->
-                    KeyValue("Java", JavaPick.choose(v.javaMajor, runtimes).label())
+            SwiftCard(Modifier.fillMaxWidth(), title = "Version") {
+                if (installed.isEmpty()) {
+                    Text("Nothing installed yet.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+                    Chip("Get a version", false) { onNavigate(Section.Download) }
+                } else {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        installed.forEach { v -> Chip(v.id, v.id == version?.id) { selected = v.id } }
+                    }
+                    if (pick != null) KeyValue("Java", pick.label())
+                    renderer?.let { KeyValue("Graphics", it.label) }
+                    KeyValue("Sound", if (soundReady) "On" else "Off")
                 }
-                KeyValue("Mod loader", "None")
-                KeyValue("Downloads", "Idle")
             }
         }
+        // Right: the one big thing to press, and only the problems that stop it.
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Swift", fontSize = 40.sp, fontWeight = FontWeight.Black, color = SwiftColors.TextPrimary)
-            Text("Minecraft: Java Edition for Android", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(20.dp))
-            val version = installed.firstOrNull { it.id == selected } ?: installed.firstOrNull()
-            val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
-            val compsDir = File(ctx.filesDir, "components")
-            val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir, dev.swift.android.Renderer.lowEnd(ctx, prefs.profile)) }
-            val graphicsReady = comps.firstOrNull { it.id == "lwjgl-3.3.3" }?.installed == true && renderer != null
-            val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
-            val canPlay = account != null && version != null && javaHome != null && graphicsReady
+            Text("Swift", fontSize = 36.sp, fontWeight = FontWeight.Black, color = SwiftColors.TextPrimary)
+            Text(version?.id?.let { "Minecraft $it" } ?: "Minecraft: Java Edition", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(18.dp))
             Box(
-                Modifier.fillMaxWidth().height(68.dp)
-                    .background(if (canPlay) SwiftColors.Accent else SwiftColors.CardRaised, RoundedCornerShape(22.dp))
+                Modifier.fillMaxWidth().height(64.dp)
+                    .background(if (canPlay) SwiftColors.Accent else SwiftColors.CardRaised, RoundedCornerShape(32.dp))
                     .then(if (canPlay) Modifier.pressScale {
                         ctx.startActivity(Intent(ctx, GameActivity::class.java).putExtra(GameActivity.JAVA_HOME, javaHome).putExtra(GameActivity.VERSION, version!!.id))
                     } else Modifier),
                 contentAlignment = Alignment.Center,
-            ) { Text("PLAY", fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (canPlay) SwiftColors.TextPrimary else SwiftColors.Disabled, letterSpacing = 4.sp) }
-            Spacer(Modifier.height(6.dp))
-            Text(if (canPlay) "Experimental: touch controls on screen, game menu at the top" else "Finish the checklist below to play", color = SwiftColors.TextSecondary, fontSize = 11.sp)
-            if (installed.size > 1) {
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    installed.take(4).forEach { v -> Chip(v.id, v.id == version?.id) { selected = v.id } }
+            ) { Text("Play", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (canPlay) Color.White else SwiftColors.Disabled) }
+            Spacer(Modifier.height(10.dp))
+            if (canPlay) {
+                Text("Ready. Edit your touch buttons in Settings > Controls.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (account == null) Ready("Account", false, "Add one in Accounts")
+                    if (version == null) Ready("Game version", false, "Install one in Download")
+                    else if (pick !is JavaPick.Use) Ready("Java", false, "Install it in Settings")
+                    if (!graphicsReady) Ready("Graphics", false, "Install in Settings > Renderer")
                 }
-            }
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Ready("Account", account != null, account?.name ?: "Add one in Accounts")
-                Ready("Game version", version != null, version?.id ?: "Install one in Download")
-                Ready("Java", pick is JavaPick.Use, if (pick is JavaPick.Use) "Java ${pick.major}" else if (version == null) "Needs a version" else "Install it in Settings")
-                Ready("Sound", comps.firstOrNull { it.id == "openal-soft" }?.installed == true, if (comps.firstOrNull { it.id == "openal-soft" }?.installed == true) "OpenAL" else "Optional: install OpenAL in Settings > Renderer")
-                Ready("Graphics", graphicsReady, if (graphicsReady) "LWJGL + ${renderer?.label}" else "Install in Settings > Renderer")
             }
         }
     }

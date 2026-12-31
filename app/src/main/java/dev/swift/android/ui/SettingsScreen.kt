@@ -190,8 +190,10 @@ private fun ControlsSettings() {
     var size by remember { mutableFloatStateOf(layout.scale) }
     var sens by remember { mutableFloatStateOf(layout.sensitivity) }
     var resetDone by remember { mutableStateOf(false) }
+    var longPress by remember { mutableFloatStateOf(layout.longPressMs.toFloat()) }
+    var gestures by remember { mutableStateOf(layout.gestures) }
     val colors = SliderDefaults.colors(thumbColor = SwiftColors.Accent, activeTrackColor = SwiftColors.Accent)
-    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.save() }
+    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.longPressMs = longPress.toInt(); layout.gestures = gestures; layout.save() }
 
     SwiftCard(Modifier.fillMaxWidth(), title = "BUTTON LAYOUT") {
         Text("Build your own layout: drag buttons, add new ones, choose which key or mouse button each sends, and set it to hold, tap or toggle.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
@@ -215,6 +217,19 @@ private fun ControlsSettings() {
         KeyValue("Look sensitivity", "%.1f".format(sens))
         Slider(value = sens, onValueChange = { sens = it }, onValueChangeFinished = { commit() }, valueRange = 0.4f..4f, colors = colors)
         Text("How far the view turns when you drag. Takes effect the next time you start the game.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+    }
+    SwiftCard(Modifier.fillMaxWidth(), title = "GESTURES") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Tap to attack, hold to break", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                Text("Off: only the buttons attack or break blocks.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(checked = gestures, onCheckedChange = { gestures = it; commit() })
+        }
+        if (gestures) {
+            KeyValue("Hold delay", "${longPress.toInt()} ms")
+            Slider(value = longPress, onValueChange = { longPress = it }, onValueChangeFinished = { commit() }, valueRange = 150f..900f, colors = colors)
+        }
     }
     SwiftCard(Modifier.fillMaxWidth(), title = "IN THE GAME") {
         Text("Move stick: drag on the left. Hold it fully forward to sprint.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
