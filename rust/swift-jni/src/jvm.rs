@@ -77,7 +77,7 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
     /// `libnio.so` can't find `libnet.so` sitting right next to it. Loading the runtime's own libraries first,
     /// by full path, makes them known by name, and the dependencies then resolve.
     unsafe fn preload_runtime_libs(java_home: &Path) -> usize {
-        const SKIP: [&str; 14] = ["awt", "splash", "font", "lcms", "jpeg", "mlib", "jsound", "freetype", "harfbuzz", "saproc", "attach", "jdwp", "dt_", "j2pcsc"];
+        const SKIP: [&str; 15] = ["sleef", "awt", "splash", "font", "lcms", "jpeg", "mlib", "jsound", "freetype", "harfbuzz", "saproc", "attach", "jdwp", "dt_", "j2pcsc"];
         let mut todo: Vec<PathBuf> = vec![];
         for dir in [java_home.join("lib"), java_home.join("lib/server")] {
             for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -107,10 +107,15 @@ pub fn run_java(java_home: &Path, args: &[String], log: &Path) -> Result<i32, St
 
     let code = unsafe {
         // libjvm first: libjava, libnet and others list it as a dependency, so they can't load before it.
+        // Java 25's libjvm.so needs the C++ runtime (libc++_shared.so, shipped in the app's native libraries).
+        { let c = CString::new("libc++_shared.so").unwrap(); let h = libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL); println!("[swift] c++ runtime: {}", if h.is_null() { "not found (Java 25 needs it)" } else { "loaded" }); }
+        println!("[swift] loading libjvm.so");
         open(&jvm)?;
+        println!("[swift] libjvm.so loaded");
         let n = preload_runtime_libs(java_home);
         println!("[swift] loaded {n} runtime libraries by path");
         let h = open(&jli)?;
+        println!("[swift] starting Java");
         let sym = CString::new("JLI_Launch").unwrap();
         let f = libc::dlsym(h, sym.as_ptr());
         if f.is_null() { return Err("JLI_Launch not found in libjli.so".into()); }

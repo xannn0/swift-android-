@@ -100,8 +100,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val version = intent.getStringExtra(VERSION) ?: return
         val account = Prefs(this).selectedAccount()
         val components = File(filesDir, "components")
-        val lwjglJars = File(components, "lwjgl-3.3.3/jars")
-        val natives = File(components, "lwjgl-3.3.3/natives").path
+        val lwjgl = LwjglPick.forVersion(File(filesDir, "game"), version)
+        val lwjglJars = File(components, "$lwjgl/jars")
+        val natives = File(components, "$lwjgl/natives").path
+        if (!File(components, "$lwjgl/.complete").isFile) { fail("This version needs ${LwjglPick.number(lwjgl).let { "LWJGL $it" }}. Install it in Settings > Renderer, then try again."); return }
         val nativeLibs = applicationInfo.nativeLibraryDir
         val instance = File(filesDir, "instances/$version").also { it.mkdirs() }
         instanceDir = instance
@@ -114,7 +116,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (account == null) { fail("No account selected."); return }
 
         // Android LWJGL first. lwjglx is the LWJGL 2 compatibility layer and is only wanted by old versions.
-        val jars = listOf("lwjgl.jar", "lwjgl-3.3.3-merged-modules.jar").map { File(lwjglJars, it).path } +
+        val jars = listOf("lwjgl.jar", "lwjgl-${LwjglPick.number(lwjgl)}-merged-modules.jar").map { File(lwjglJars, it).path } +
             (lwjglJars.listFiles()?.map { it.path }?.filter { it.endsWith(".jar") && !it.contains("lwjglx") && !it.contains("merged") && !it.endsWith("/lwjgl.jar") }?.sorted() ?: emptyList())
         val launch = try {
             NativeBridge.buildLaunch(JSONObject()
@@ -132,7 +134,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val renderer = Renderer.choose(Prefs(this).renderer, version, components, Renderer.lowEnd(this, Prefs(this).profile))
         if (renderer == null) { fail("No graphics layer installed. Install one in Settings > Renderer."); return }
         val gl4es = renderer.file(components).path
-        log.appendText("[swift] renderer: ${renderer.label}\n")
+        log.appendText("[swift] renderer: ${renderer.label}, LWJGL ${LwjglPick.number(lwjgl)}\n")
         GameBridge.setGl4es(gl4es)
         GameBridge.setSurface(holder.surface)
         val openal = File(components, "openal-soft").walkTopDown().firstOrNull { it.name == "libopenal.so" }
@@ -147,16 +149,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             "-Dorg.lwjgl.glfw.libname=$nativeLibs/libpojavexec.so",
             "-Dorg.lwjgl.opengl.libname=$gl4es",
             "-Dorg.lwjgl.system.allocator=system",
+            "-XX:ActiveProcessorCount=${Runtime.getRuntime().availableProcessors()}",
             "-Dglfwstub.windowWidth=$width", "-Dglfwstub.windowHeight=$height", "-Dglfwstub.initEgl=false",
-        ) + (if (openal != null) listOf("-Dorg.lwjgl.openal.libname=${openal.path}") else emptyList())
+        ) + (if (openal != null) listOf("-Dorg.lwjgl.openal.libname=${openal.path}") else emptyList()) +
+            File(natives, "libfreetype.so").takeIf { it.isFile }?.let { listOf("-Dorg.lwjgl.freetype.libname=${it.path}") }.orEmpty()
         // The version's own -Djava.library.path comes first in `launch`; ours adds the libraries LWJGL loads by name.
         val args = jvmArgs + launch.map { if (it.startsWith("-Djava.library.path=")) "$it:$nativeLibs" else it }
         // Never log the command: it carries the access token.
         log.appendText("[swift] java: $java\n[swift] heap: ${heap}M, window ${width}x$height, sound: ${if (openal != null) "OpenAL" else "off (install OpenAL in Settings > Renderer)"}\n[swift] starting…\n")
         Thread {
             val result = NativeBridge.runJava(java, args, log.path)
+            // In the file, not only on screen: the screen redraws, the log is what gets copied.
+            runCatching { log.appendText("\n[runner] $result\n") }
             finished = true
-            ui.post { show("\n[runner] $result") }
+            ui.post { show() }
         }.start()
         poll()
     }

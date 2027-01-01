@@ -220,6 +220,16 @@ GLFW(void, glfwSetCursorPos, jlong w, jdouble x, jdouble y) { (void)env; (void)c
 BRIDGE(void, nativeSendData, jboolean a, jint t, jstring s) { (void)env; (void)cls; (void)a; (void)t; (void)s; }
 BRIDGE(jboolean, nativeSetInputReady, jboolean r) { (void)env; (void)cls; g_ready = r; return JNI_TRUE; }
 BRIDGE(jstring, nativeClipboard, jint a, jbyteArray b) { (void)env; (void)cls; (void)a; (void)b; return NULL; }
+
+// LWJGL 3.4's GLFW reports a gamepad as always present and reads its state from these shared buffers.
+// There is no physical controller behind them: buttons stay released and sticks centred.
+static unsigned char g_pad_buttons[32];
+static float g_pad_axes[8];
+GLFW(jlong, internalGetGamepadDataPointer) { (void)env; (void)cls; return (jlong)(intptr_t)g_pad_buttons; }
+BRIDGE(jobject, nativeCreateGamepadButtonBuffer) { (void)cls; return (*env)->NewDirectByteBuffer(env, g_pad_buttons, 15); }
+BRIDGE(jobject, nativeCreateGamepadAxisBuffer) { (void)cls; return (*env)->NewDirectByteBuffer(env, g_pad_axes, 6 * sizeof(float)); }
+BRIDGE(jboolean, nativeEnableGamepadDirectInput) { (void)env; (void)cls; return JNI_TRUE; }
+BRIDGE(jboolean, nativeNotifyLauncher, jint a, jintArray b) { (void)env; (void)cls; (void)a; (void)b; return JNI_FALSE; }
 BRIDGE(void, nativeSetGrabbing, jboolean g) { (void)env; (void)cls; g_grab = g; }
 BRIDGE(void, nativeSetCursorShape, jint s) { (void)env; (void)cls; (void)s; }
 

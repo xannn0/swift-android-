@@ -23,6 +23,7 @@ import android.content.Intent
 import dev.swift.android.GameActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
+import dev.swift.android.LwjglPick
 import dev.swift.android.NativeBridge
 import dev.swift.android.Prefs
 import java.io.File
@@ -43,7 +44,8 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
     val pick = version?.let { JavaPick.choose(it.javaMajor, runtimes) }
     val compsDir = File(ctx.filesDir, "components")
     val renderer = version?.let { dev.swift.android.Renderer.choose(prefs.renderer, it.id, compsDir, dev.swift.android.Renderer.lowEnd(ctx, prefs.profile)) }
-    val graphicsReady = comps.firstOrNull { it.id == "lwjgl-3.3.3" }?.installed == true && renderer != null
+    val lwjglId = version?.let { LwjglPick.forVersion(File(ctx.filesDir, "game"), it.id) } ?: LwjglPick.V333
+    val graphicsReady = comps.firstOrNull { it.id == lwjglId }?.installed == true && renderer != null
     val javaHome = (pick as? JavaPick.Use)?.let { NativeBridge.runtimeHome(it.major, File(ctx.filesDir, "runtimes").path) }
     val canPlay = account != null && version != null && javaHome != null && graphicsReady
     val soundReady = comps.firstOrNull { it.id == "openal-soft" }?.installed == true
@@ -99,7 +101,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Section) -> Unit) {
                     if (account == null) Ready("Account", false, "Add one in Accounts")
                     if (version == null) Ready("Game version", false, "Install one in Download")
                     else if (pick !is JavaPick.Use) Ready("Java", false, "Install it in Settings")
-                    if (!graphicsReady) Ready("Graphics", false, "Install in Settings > Renderer")
+                    if (!graphicsReady) Ready("Graphics", false, "Install ${LwjglPick.number(lwjglId).let { "LWJGL $it" }} in Settings > Renderer")
                 }
             }
         }
