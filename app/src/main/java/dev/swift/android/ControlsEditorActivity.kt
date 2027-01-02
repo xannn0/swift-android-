@@ -122,7 +122,7 @@ class ControlsEditorActivity : Activity() {
                 s.mode = ControlLayout.MODES[i].second; btn.text = ControlLayout.MODES[i].first
             }.show()
         }
-        choice("Shape", { ControlLayout.SHAPES[s.shape.coerceIn(0, 2)] }) { btn ->
+        choice("Shape", { ControlLayout.SHAPES[s.shape.coerceIn(0, 3)] }) { btn ->
             AlertDialog.Builder(this).setTitle("Shape").setItems(ControlLayout.SHAPES.toTypedArray()) { _, i -> s.shape = i; btn.text = ControlLayout.SHAPES[i] }.show()
         }
         fun slider(title: String, valueText: (Int) -> String, max: Int, start: Int, change: (Int) -> Unit) {
@@ -138,6 +138,7 @@ class ControlsEditorActivity : Activity() {
             })
         }
         slider("Size", { "${40 + it * 5}%" }, 52, ((s.scale * 100 - 40) / 5).toInt().coerceIn(0, 52)) { s.scale = (40 + it * 5) / 100f }
+        slider("Width", { "${50 + it * 10}%" }, 35, ((s.aspect * 100 - 50) / 10).toInt().coerceIn(0, 35)) { s.aspect = (50 + it * 10) / 100f }
         slider("Opacity", { "${10 + it * 5}%" }, 18, ((s.opacity * 100 - 10) / 5).toInt().coerceIn(0, 18)) { s.opacity = (10 + it * 5) / 100f }
         fun check(text: String, on: Boolean, set: (Boolean) -> Unit) = box.addView(android.widget.CheckBox(this).apply { this.text = text; isChecked = on; setOnCheckedChangeListener { _, v -> set(v) } })
         box.addView(TextView(this).apply { text = "Show this button"; textSize = 12f; setTextColor(0xFF666666.toInt()); setPadding(0, pad(14), 0, 0) })

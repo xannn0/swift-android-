@@ -14,9 +14,9 @@ class ControlLayout private constructor(private val ctx: Context) {
     class Spec(
         var id: String, var label: String, var key: Int = -1, var mouse: Int = -1, var mode: Int = HOLD, var shape: Int = ROUND,
         var x: Float = 0.5f, var y: Float = 0.5f, var scale: Float = 1f, var visible: Boolean = true,
-        var opacity: Float = 1f, var inGame: Boolean = true, var inMenu: Boolean = false,
+        var opacity: Float = 1f, var inGame: Boolean = true, var inMenu: Boolean = false, var aspect: Float = 1f,
     ) {
-        fun copySpec(newId: String) = Spec(newId, label, key, mouse, mode, shape, (x + 0.05f).coerceAtMost(0.98f), (y + 0.06f).coerceAtMost(0.97f), scale, visible, opacity, inGame, inMenu)
+        fun copySpec(newId: String) = Spec(newId, label, key, mouse, mode, shape, (x + 0.05f).coerceAtMost(0.98f), (y + 0.06f).coerceAtMost(0.97f), scale, visible, opacity, inGame, inMenu, aspect)
     }
 
     /** null until the player first edits: the game then builds the default buttons. */
@@ -27,7 +27,8 @@ class ControlLayout private constructor(private val ctx: Context) {
     var scale = 1f          // 0.7 .. 1.5, all buttons
     var sensitivity = 1.4f  // game pixels per touch pixel
     var longPressMs = 380   // how long to hold before attack is held (break blocks)
-    var joystick = false    // floating move stick on the left; off = D-pad buttons like Pojav
+    var joystick = true     // floating move stick on the left; off = D-pad buttons like Pojav
+    var hotbarNative = true // tap Minecraft's own hotbar (like Zalith/Pojav); off = number buttons
     var gestures = true     // tap to attack, hold to break; off = only the buttons act
 
     private val sp get() = ctx.getSharedPreferences("swift", Context.MODE_PRIVATE)
@@ -36,7 +37,7 @@ class ControlLayout private constructor(private val ctx: Context) {
         val a = JSONArray()
         for (b in list) a.put(JSONObject().put("id", b.id).put("l", b.label).put("k", b.key).put("m", b.mouse).put("md", b.mode)
             .put("sh", b.shape).put("x", b.x.toDouble()).put("y", b.y.toDouble()).put("s", b.scale.toDouble()).put("v", b.visible)
-            .put("op", b.opacity.toDouble()).put("ig", b.inGame).put("im", b.inMenu))
+            .put("op", b.opacity.toDouble()).put("ig", b.inGame).put("im", b.inMenu).put("as", b.aspect.toDouble()))
         return a
     }
 
@@ -45,7 +46,7 @@ class ControlLayout private constructor(private val ctx: Context) {
         val list = buttons
         if (list == null) e.remove("controls_buttons") else e.putString("controls_buttons", buttonsJson(list).toString())
         e.putFloat("controls_opacity", opacity).putFloat("controls_scale", scale).putFloat("controls_sens", sensitivity)
-            .putInt("controls_longpress", longPressMs).putBoolean("controls_joystick", joystick).putBoolean("controls_gestures", gestures).apply()
+            .putInt("controls_longpress", longPressMs).putBoolean("controls_joystick", joystick).putBoolean("controls_hotbar", hotbarNative).putBoolean("controls_gestures", gestures).apply()
     }
 
     /** The layout as text the player can copy and share. */
@@ -64,8 +65,8 @@ class ControlLayout private constructor(private val ctx: Context) {
         const val TAP = 1    // a quick press and release
         const val TOGGLE = 2 // tap to hold it down, tap again to let go
         const val HIDE_GUI = -2   // not a key: hides every other on-screen button
-        const val ROUND = 0; const val SQUARE = 1; const val TEXT = 2
-        val SHAPES = listOf("Round", "Rounded square", "Text only")
+        const val ROUND = 0; const val SQUARE = 1; const val TEXT = 2; const val RECT = 3
+        val SHAPES = listOf("Round", "Rounded square", "Text only", "Rectangle")
         val MODES = listOf("Hold" to HOLD, "Tap" to TAP, "Toggle" to TOGGLE)
 
         /** Every key a button can send, by the name the player sees. */
@@ -88,7 +89,7 @@ class ControlLayout private constructor(private val ctx: Context) {
                 val old = !o.has("ig")
                 list.add(Spec(o.getString("id"), o.optString("l", "?"), o.optInt("k", -1), o.optInt("m", -1), o.optInt("md", HOLD), shape,
                     o.getDouble("x").toFloat().coerceIn(0f, 1f), o.getDouble("y").toFloat().coerceIn(0f, 1f), o.optDouble("s", 1.0).toFloat().coerceIn(0.4f, 3f),
-                    o.optBoolean("v", true), o.optDouble("op", 1.0).toFloat().coerceIn(0.1f, 1f), o.optBoolean("ig", true), o.optBoolean("im", old && o.optString("id") == "II")))
+                    o.optBoolean("v", true), o.optDouble("op", 1.0).toFloat().coerceIn(0.1f, 1f), o.optBoolean("ig", true), o.optBoolean("im", old && o.optString("id") == "II"), o.optDouble("as", 1.0).toFloat().coerceIn(0.3f, 6f)))
             }
             return list
         }
@@ -101,9 +102,11 @@ class ControlLayout private constructor(private val ctx: Context) {
             l.sensitivity = sp.getFloat("controls_sens", 1.4f).coerceIn(0.4f, 4f)
             l.longPressMs = sp.getInt("controls_longpress", 380).coerceIn(150, 900)
             l.gestures = sp.getBoolean("controls_gestures", true)
-            l.joystick = sp.getBoolean("controls_joystick", false)
-            // v0.6.3 replaced the default layout with a Pojav-style one. Layouts saved before that are dropped once, as the player asked.
-            if (sp.getInt("controls_ver", 0) < 3) sp.edit().remove("controls_buttons").remove("controls_items").putInt("controls_ver", 3).apply()
+            l.joystick = sp.getBoolean("controls_joystick", true)
+            l.hotbarNative = sp.getBoolean("controls_hotbar", true)
+            // v0.6.5 replaced the default layout with Zalith's. Layouts saved before that are dropped once, as the player asked.
+            if (sp.getInt("controls_ver", 0) < 4) sp.edit().remove("controls_buttons").remove("controls_items").putBoolean("controls_joystick", true).putInt("controls_ver", 4).apply()
+            l.joystick = sp.getBoolean("controls_joystick", true)
             try {
                 val s = sp.getString("controls_buttons", null)
                 if (s != null) {

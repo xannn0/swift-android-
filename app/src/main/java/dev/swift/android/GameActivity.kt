@@ -38,6 +38,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var lastGrowth = 0L
     private var stallReported = false
     private var instanceDir: File? = null
+    private lateinit var controls: GameControls
 
     /** Newer Minecraft versions write their log only to the instance's logs/latest.log, not to the console. */
     private fun gameLogTail(chars: Int): String? =
@@ -55,7 +56,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         val root = FrameLayout(this)
         root.addView(SurfaceView(this).also { it.holder.addCallback(this) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        root.addView(GameControls(this), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        controls = GameControls(this)
+        root.addView(controls, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         // The log is display-only: it must never take touches away from the game controls underneath it.
         text = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 11f; typeface = Typeface.MONOSPACE
@@ -107,6 +109,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val nativeLibs = applicationInfo.nativeLibraryDir
         val instance = File(filesDir, "instances/$version").also { it.mkdirs() }
         instanceDir = instance
+        controls.optionsFile = File(instance, "options.txt")
         val tmp = File(cacheDir, "jvm-tmp").also { it.mkdirs() }
         log.parentFile?.mkdirs(); log.delete()
         val crashFile = File(filesDir, "logs/game-crash.log").also { it.delete() }

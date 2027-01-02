@@ -193,8 +193,9 @@ private fun ControlsSettings() {
     var longPress by remember { mutableFloatStateOf(layout.longPressMs.toFloat()) }
     var gestures by remember { mutableStateOf(layout.gestures) }
     var joystick by remember { mutableStateOf(layout.joystick) }
+    var hotbarNative by remember { mutableStateOf(layout.hotbarNative) }
     val colors = SliderDefaults.colors(thumbColor = SwiftColors.Accent, activeTrackColor = SwiftColors.Accent)
-    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.longPressMs = longPress.toInt(); layout.gestures = gestures; layout.joystick = joystick; layout.save() }
+    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.longPressMs = longPress.toInt(); layout.gestures = gestures; layout.joystick = joystick; layout.hotbarNative = hotbarNative; layout.save() }
 
     SwiftCard(Modifier.fillMaxWidth(), title = "BUTTON LAYOUT") {
         Text("Build your own layout: drag buttons, add new ones, choose which key or mouse button each sends, and set it to hold, tap or toggle.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
@@ -219,11 +220,20 @@ private fun ControlsSettings() {
         Slider(value = sens, onValueChange = { sens = it }, onValueChangeFinished = { commit() }, valueRange = 0.4f..4f, colors = colors)
         Text("How far the view turns when you drag. Takes effect the next time you start the game.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
     }
+    SwiftCard(Modifier.fillMaxWidth(), title = "HOTBAR") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Use Minecraft's own hotbar", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                Text("On: tap the real hotbar to pick a slot, hold to drop, double tap to swap hands. Off: number buttons (1-9) you can place and edit.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(checked = hotbarNative, onCheckedChange = { hotbarNative = it; commit() })
+        }
+    }
     SwiftCard(Modifier.fillMaxWidth(), title = "MOVEMENT") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Move stick instead of D-pad", color = SwiftColors.TextPrimary, fontSize = 14.sp)
-                Text("Applies to new layouts: tap Reset layout to rebuild the buttons with it.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                Text("Move stick", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                Text("The stick sits at the bottom left, like Zalith. Push it to the top edge to sprint.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
             }
             androidx.compose.material3.Switch(checked = joystick, onCheckedChange = { joystick = it; commit() })
         }
