@@ -11,3 +11,9 @@ Nothing below is built unless the README status table says so.
 6. **Interface work, ongoing.** Animations, settings layout and button placement. Done alongside each step, so each new screen is built properly the first time.
 
 Known gaps: Java 8 (needs pack200 unpacking, so Minecraft up to 1.16.5 cannot run yet), Forge/NeoForge feasibility, third-party (authlib) sign-in.
+
+## Queued (asked for, not started)
+- Mod/resource pack/shader download screen: wider, bigger, easier to read (user: "so narrow and too small").
+- General UI improvement pass on every screen.
+- Profiles (switchable, with loader), Modrinth .mrpack modpack install, loader install.
+- Minecraft 26.3 silent after "starting Java": needs a copied log.
