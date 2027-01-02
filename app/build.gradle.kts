@@ -14,8 +14,8 @@ android {
         applicationId = "dev.swift.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.6.7"
+        versionCode = 45
+        versionName = "0.6.8"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Release signing comes from the environment (CI secrets). Nothing secret is stored in the repo.

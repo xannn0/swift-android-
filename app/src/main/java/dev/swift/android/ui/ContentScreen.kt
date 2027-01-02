@@ -5,6 +5,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -103,102 +106,106 @@ fun ContentScreen(kind: String) {
     LaunchedEffect(busyId) { while (busyId != null) { progress = NativeBridge.installProgress(); delay(250) } }
 
     var showInstalled by rememberSaveable(kind) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Gap.inner)) {
+
+    fun install(h: NativeBridge.ContentHit) {
+        if (busyId != null) return
+        busyId = h.id; message = null
+        scope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) {
+                    val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, mc, useLoader, kind), appVersion)
+                    val pick = NativeBridge.contentPick(body, kind)
+                    NativeBridge.contentInstall(kind, pick, dir.path)
+                    pick.filename
+                }
+                files = NativeBridge.contentList(dir.path)
+                message = "Installed $name for Minecraft $mc in $profile."
+            } catch (e: Exception) { message = "Couldn't install ${h.title} for Minecraft $mc${if (useLoader.isNotEmpty()) " ($useLoader)" else ""}: ${e.message?.replace("no version for this game version and loader", "it has no release for this version and loader")}" }
+            busyId = null
+        }
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One toolbar: switch, search, go.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip("Browse", !showInstalled) { showInstalled = false }
-            Chip("Installed (${files.size})", showInstalled) { showInstalled = true }
-            Spacer(Modifier.weight(1f))
-            Text("Profile: $profile", color = SwiftColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (!showInstalled) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gap.inner)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Profile", color = SwiftColors.TextSecondary, fontSize = 12.sp)
-                versions.forEach { v -> Chip(v.id, v.id == profile) { profile = v.id; message = null } }
-                if (kind == "mod") {
-                    Spacer(Modifier.width(8.dp))
-                    Text("Loader", color = SwiftColors.TextSecondary, fontSize = 12.sp)
-                    LOADERS.forEach { l -> Chip(l, l == loader) { loader = l; prefs.contentLoader = l } }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Chip("Installed ${files.size}", showInstalled) { showInstalled = true }
+            if (!showInstalled) {
                 Row(
-                    Modifier.weight(1f).height(50.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 12.dp),
+                    Modifier.weight(1f).height(34.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Search, null, tint = SwiftColors.TextSecondary)
+                    Icon(Icons.Filled.Search, null, tint = SwiftColors.TextSecondary, modifier = Modifier.size(18.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text("Search ${nounOf(kind)}", color = SwiftColors.Disabled, fontSize = 16.sp, maxLines = 1)
+                        if (query.isEmpty()) Text("Search ${nounOf(kind)}", color = SwiftColors.Disabled, fontSize = 13.sp, maxLines = 1)
                         BasicTextField(
                             value = query, onValueChange = { query = it }, singleLine = true,
-                            textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(SwiftColors.Accent),
+                            textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 13.sp), cursorBrush = SolidColor(SwiftColors.Accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { searchTick++ }),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
                 Chip("Search", false) { searchTick++ }
+            } else Spacer(Modifier.weight(1f))
+        }
+        if (!showInstalled) {
+            // One line of filters: which version, which loader.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Version", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+                versions.forEach { v -> Chip(v.id, v.id == profile) { profile = v.id; message = null } }
+                if (kind == "mod") {
+                    Spacer(Modifier.width(6.dp))
+                    Text("Loader", color = SwiftColors.TextSecondary, fontSize = 11.sp)
+                    LOADERS.forEach { l -> Chip(l.replaceFirstChar { it.uppercase() }, l == loader) { loader = l; prefs.contentLoader = l } }
+                }
             }
-            if (kind == "mod") Text("Searching Minecraft $mc for $loader mods. A mod only runs if $loader is installed in this version; Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 12.sp)
             when {
-                loading -> Text("Searching…", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-                message != null -> Text(message!!, color = SwiftColors.TextSecondary, fontSize = 13.sp)
+                loading -> Text("Searching…", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                message != null -> Text(message!!, color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 2)
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                items(hits, key = { it.id }) { h ->
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(300.dp), modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                gridItems(hits, key = { it.id }) { h ->
                     Row(
-                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(18.dp)).padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(16.dp)).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        RemoteIcon(h.iconUrl, h.title, 60.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(h.title, color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(h.description, color = SwiftColors.TextSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${h.author}  ·  ${count(h.downloads)} downloads", color = SwiftColors.Disabled, fontSize = 12.sp, maxLines = 1)
+                        RemoteIcon(h.iconUrl, h.title, 44.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(h.title, color = SwiftColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.description, color = SwiftColors.TextSecondary, fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${h.author} · ${count(h.downloads)}", color = SwiftColors.Disabled, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (busyId == h.id) {
                             val p = progress
-                            Text(if (p != null && p.total > 0) "${p.downloaded * 100 / p.total}%" else "…", color = SwiftColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (p != null && p.total > 0) "${p.downloaded * 100 / p.total}%" else "…", color = SwiftColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         } else Box(
-                            Modifier.size(46.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape)
-                                .pressScale {
-                                    if (busyId != null) return@pressScale
-                                    busyId = h.id; message = null
-                                    scope.launch {
-                                        try {
-                                            val name = withContext(Dispatchers.IO) {
-                                                val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, mc, useLoader, kind), appVersion)
-                                                val pick = NativeBridge.contentPick(body, kind)
-                                                NativeBridge.contentInstall(kind, pick, dir.path)
-                                                pick.filename
-                                            }
-                                            files = NativeBridge.contentList(dir.path)
-                                            message = "Installed $name for Minecraft $mc in $profile."
-                                        } catch (e: Exception) { message = "Couldn't install ${h.title} for Minecraft $mc${if (useLoader.isNotEmpty()) " ($useLoader)" else ""}: ${e.message?.replace("no version for this game version and loader", "it has no release for this version and loader")}" }
-                                        busyId = null
-                                    }
-                                },
+                            Modifier.size(36.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape).pressScale { install(h) },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.Add, "Install ${h.title}", tint = SwiftColors.Accent) }
+                        ) { Icon(Icons.Filled.Add, "Install ${h.title}", tint = SwiftColors.Accent, modifier = Modifier.size(20.dp)) }
                     }
                 }
             }
-        }
-        else Column(Modifier.weight(1f).fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("INSTALLED IN $profile", color = SwiftColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-            if (files.isEmpty()) Text("Nothing yet. Open Browse and tap + on a result to add it.", color = SwiftColors.TextSecondary, fontSize = 15.sp)
-            message?.let { Text(it, color = SwiftColors.TextSecondary, fontSize = 13.sp) }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(files, key = { it.name }) { f ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else Column(Modifier.weight(1f).fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("IN $profile", color = SwiftColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+            if (kind == "mod") Text("Mods only run if a loader (Fabric, Forge…) is installed in this version. Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 11.sp)
+            if (files.isEmpty()) Text("Nothing yet. Open Browse and tap + on a result.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
+            message?.let { Text(it, color = SwiftColors.TextSecondary, fontSize = 12.sp) }
+            LazyVerticalGrid(columns = GridCells.Adaptive(300.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                gridItems(files, key = { it.name }) { f ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Check, null, tint = SwiftColors.Accent, modifier = Modifier.size(16.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(f.name, color = SwiftColors.TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(size(f.size), color = SwiftColors.TextSecondary, fontSize = 12.sp)
+                            Text(f.name, color = SwiftColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(size(f.size), color = SwiftColors.TextSecondary, fontSize = 11.sp)
                         }
                         if (confirm == f.name) Chip("Remove?", true) {
                             try { NativeBridge.contentRemove(dir.path, f.name); files = NativeBridge.contentList(dir.path) } catch (e: Exception) { message = "Couldn't remove: ${e.message}" }
                             confirm = null
-                        } else Box(Modifier.size(42.dp).pressScale { confirm = f.name }, contentAlignment = Alignment.Center) {
+                        } else Box(Modifier.size(36.dp).pressScale { confirm = f.name }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Delete, "Remove ${f.name}", tint = SwiftColors.TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }

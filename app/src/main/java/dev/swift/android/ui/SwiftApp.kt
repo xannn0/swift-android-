@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -75,16 +76,24 @@ fun SwiftApp(prefs: Prefs) {
     val dir = LocalLayoutDirection.current
     val cutout = WindowInsets.displayCutout
     val side = with(density) { maxOf(cutout.getLeft(density, dir), cutout.getRight(density, dir)).toDp() }
+    // The phone is short in landscape, so the whole app is drawn a little smaller: more fits, nothing is cramped.
+    CompositionLocalProvider(LocalDensity provides Density(density.density * 0.86f, density.fontScale)) {
     Row(
         Modifier.fillMaxSize().background(SwiftColors.Background).padding(start = side, end = side),
     ) {
         NavRail(section, onNavigate = { section = it })
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Header(section, update.info?.version, onUpdate = { showUpdate = true })
-            when (section) {
-                Section.Download -> Tabs(DownloadTab.values().toList(), downloadTab, { it.label }) { downloadTab = it }
-                Section.Settings -> Tabs(SettingsTab.values().toList(), settingsTab, { it.label }) { settingsTab = it }
-                else -> {}
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // One top bar: title, this section's tabs, update pill.
+            Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(if (section == Section.Home) "Play" else section.title, color = SwiftColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Box(Modifier.weight(1f)) {
+                    when (section) {
+                        Section.Download -> Tabs(DownloadTab.values().toList(), downloadTab, { it.label }) { downloadTab = it }
+                        Section.Settings -> Tabs(SettingsTab.values().toList(), settingsTab, { it.label }) { settingsTab = it }
+                        else -> {}
+                    }
+                }
+                update.info?.version?.let { UpdatePill(it, { showUpdate = true }) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (section) {
@@ -98,48 +107,40 @@ fun SwiftApp(prefs: Prefs) {
         }
     }
     if (showUpdate) UpdateDialog(update, onDismiss = { showUpdate = false })
+    }
 }
 
 /** Slim icon rail on the left: always there, one tap to anywhere. */
 @Composable
 private fun NavRail(section: Section, onNavigate: (Section) -> Unit) {
     Column(
-        Modifier.width(84.dp).fillMaxHeight().background(SwiftColors.Surface).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+        Modifier.width(64.dp).fillMaxHeight().background(SwiftColors.Surface).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("SWIFT", color = SwiftColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text("SWIFT", color = SwiftColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, modifier = Modifier.padding(bottom = 4.dp))
         listOf(Section.Home, Section.Download, Section.Accounts, Section.Performance, Section.Settings).forEach { s ->
             val on = section == s
             Column(
-                Modifier.width(68.dp).background(if (on) SwiftColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(16.dp))
-                    .clickableNoRipple { onNavigate(s) }.padding(vertical = 8.dp),
+                Modifier.width(54.dp).background(if (on) SwiftColors.Accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickableNoRipple { onNavigate(s) }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Icon(s.icon, contentDescription = s.title, tint = if (on) SwiftColors.Accent else SwiftColors.TextSecondary, modifier = Modifier.size(24.dp))
-                Text(s.title, fontSize = 10.sp, maxLines = 1, color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                Icon(s.icon, contentDescription = s.title, tint = if (on) SwiftColors.Accent else SwiftColors.TextSecondary, modifier = Modifier.size(22.dp))
+                Text(if (s == Section.Performance) "Perf" else s.title, fontSize = 10.sp, maxLines = 1, color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
-    }
-}
-
-@Composable
-private fun Header(section: Section, updateVersion: String?, onUpdate: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (section == Section.Home) "Play" else section.title, color = SwiftColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        if (updateVersion != null) UpdatePill(updateVersion, onUpdate)
     }
 }
 
 /** Plain text tabs with an underline for the current one. */
 @Composable
 private fun <T> Tabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         items.forEach { item ->
             val on = item == selected
             Column(Modifier.clickableNoRipple { onSelect(item) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label(item), fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp))
+                Text(label(item), fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) SwiftColors.TextPrimary else SwiftColors.TextSecondary, maxLines = 1, modifier = Modifier.padding(vertical = 3.dp))
                 Box(Modifier.height(2.dp).width(28.dp).background(if (on) SwiftColors.Accent else Color.Transparent, RoundedCornerShape(2.dp)))
             }
         }

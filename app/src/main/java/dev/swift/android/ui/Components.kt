@@ -20,15 +20,15 @@ import androidx.compose.ui.unit.sp
 /** One spacing scale for the whole app: 12 between big blocks, 10 between cards, 6 inside a card. */
 object Gap { val block = 12.dp; val card = 10.dp; val inner = 6.dp }
 
-private val CardShape = RoundedCornerShape(20.dp)
+private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun SwiftCard(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.background(SwiftColors.Card, CardShape).padding(16.dp),
+        modifier.background(SwiftColors.Card, CardShape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(Gap.inner),
     ) {
-        if (title != null) Text(title.lowercase().replaceFirstChar { it.uppercase() }, color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (title != null) Text(title.lowercase().replaceFirstChar { it.uppercase() }, color = SwiftColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         content()
     }
 }
@@ -51,10 +51,10 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val line by animateColorAsState(if (selected) SwiftColors.Accent else SwiftColors.Border, spec, label = "chipLine")
     val text by animateColorAsState(if (selected) Color.White else SwiftColors.TextPrimary, spec, label = "chipText")
     Box(
-        Modifier.height(34.dp).background(fill, shape).border(1.dp, line, shape).clickableNoRipple(onClick).padding(horizontal = 14.dp),
+        Modifier.height(30.dp).background(fill, shape).border(1.dp, line, shape).clickableNoRipple(onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
