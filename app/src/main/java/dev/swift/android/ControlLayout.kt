@@ -67,13 +67,14 @@ class ControlLayout private constructor(private val ctx: Context) {
         const val TAP = 1    // a quick press and release
         const val TOGGLE = 2 // tap to hold it down, tap again to let go
         const val HIDE_GUI = -2   // not a key: hides every other on-screen button
+        const val TOGGLE_MOUSE = -3   // not a key: turns the touchpad mouse pointer on or off
         const val ROUND = 0; const val SQUARE = 1; const val TEXT = 2; const val RECT = 3
         val SHAPES = listOf("Round", "Rounded square", "Text only", "Rectangle")
         val MODES = listOf("Hold" to HOLD, "Tap" to TAP, "Toggle" to TOGGLE)
 
         /** Every key a button can send, by the name the player sees. */
         val KEYS: List<Pair<String, Int>> = buildList {
-            add("Hide/show buttons" to HIDE_GUI); add("Space" to 32); add("Left Shift" to 340); add("Left Ctrl" to 341); add("Left Alt" to 342); add("Tab" to 258)
+            add("Hide/show buttons" to HIDE_GUI); add("Toggle mouse pointer" to TOGGLE_MOUSE); add("Space" to 32); add("Left Shift" to 340); add("Left Ctrl" to 341); add("Left Alt" to 342); add("Tab" to 258)
             add("Enter" to 257); add("Escape" to 256); add("Backspace" to 259)
             for (c in 'A'..'Z') add("$c" to c.code)
             for (c in '0'..'9') add("$c" to c.code)
@@ -123,6 +124,11 @@ class ControlLayout private constructor(private val ctx: Context) {
                     }
                 }
             } catch (e: Exception) { l.buttons = null; l.legacy.clear() }
+            // v0.6.7 added a Mouse toggle button at the top right. Layouts saved earlier get it once, without touching the rest.
+            if (sp.getInt("mouse_btn_added", 0) < 1) {
+                l.buttons?.let { b -> if (b.none { it.key == TOGGLE_MOUSE }) b.add(Spec("MOUSE", "Mouse", TOGGLE_MOUSE, -1, TAP, RECT, 0.93f, 0.2f, 1.7f, true, 1f, true, true, 2.1f)) }
+                sp.edit().putInt("mouse_btn_added", 1).apply(); if (l.buttons != null) l.save()
+            }
             return l
         }
     }

@@ -229,6 +229,14 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         else -> -1
     }
 
+    // Back opens the game's pause menu (Escape) instead of leaving to the launcher.
+    // "Close game" in the top menu is the way out.
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        GameBridge.key(256, true)
+        Handler(Looper.getMainLooper()).postDelayed({ GameBridge.key(256, false) }, 50)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
         val k = glfwKey(keyCode)

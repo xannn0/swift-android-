@@ -102,8 +102,15 @@ fun ContentScreen(kind: String) {
     }
     LaunchedEffect(busyId) { while (busyId != null) { progress = NativeBridge.installProgress(); delay(250) } }
 
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Gap.block)) {
-        Column(Modifier.weight(3f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap.inner)) {
+    var showInstalled by rememberSaveable(kind) { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Gap.inner)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Chip("Browse", !showInstalled) { showInstalled = false }
+            Chip("Installed (${files.size})", showInstalled) { showInstalled = true }
+            Spacer(Modifier.weight(1f))
+            Text("Profile: $profile", color = SwiftColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!showInstalled) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gap.inner)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Profile", color = SwiftColors.TextSecondary, fontSize = 12.sp)
                 versions.forEach { v -> Chip(v.id, v.id == profile) { profile = v.id; message = null } }
@@ -115,15 +122,15 @@ fun ContentScreen(kind: String) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(42.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 12.dp),
+                    Modifier.weight(1f).height(50.dp).background(SwiftColors.Surface, RoundedCornerShape(50)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Filled.Search, null, tint = SwiftColors.TextSecondary)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text("Search ${nounOf(kind)}", color = SwiftColors.Disabled, fontSize = 14.sp, maxLines = 1)
+                        if (query.isEmpty()) Text("Search ${nounOf(kind)}", color = SwiftColors.Disabled, fontSize = 16.sp, maxLines = 1)
                         BasicTextField(
                             value = query, onValueChange = { query = it }, singleLine = true,
-                            textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 14.sp), cursorBrush = SolidColor(SwiftColors.Accent),
+                            textStyle = TextStyle(color = SwiftColors.TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(SwiftColors.Accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { searchTick++ }),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -131,28 +138,28 @@ fun ContentScreen(kind: String) {
                 }
                 Chip("Search", false) { searchTick++ }
             }
-            if (kind == "mod") Text("Searching Minecraft $mc for $loader mods. A mod only runs if $loader is installed in this version; Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 11.sp)
+            if (kind == "mod") Text("Searching Minecraft $mc for $loader mods. A mod only runs if $loader is installed in this version; Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 12.sp)
             when {
                 loading -> Text("Searching…", color = SwiftColors.TextSecondary, fontSize = 13.sp)
                 message != null -> Text(message!!, color = SwiftColors.TextSecondary, fontSize = 13.sp)
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                 items(hits, key = { it.id }) { h ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(18.dp)).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        RemoteIcon(h.iconUrl, h.title)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(h.title, color = SwiftColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(h.description, color = SwiftColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${h.author}  ·  ${count(h.downloads)} downloads", color = SwiftColors.Disabled, fontSize = 11.sp, maxLines = 1)
+                        RemoteIcon(h.iconUrl, h.title, 60.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(h.title, color = SwiftColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.description, color = SwiftColors.TextSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${h.author}  ·  ${count(h.downloads)} downloads", color = SwiftColors.Disabled, fontSize = 12.sp, maxLines = 1)
                         }
                         if (busyId == h.id) {
                             val p = progress
                             Text(if (p != null && p.total > 0) "${p.downloaded * 100 / p.total}%" else "…", color = SwiftColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         } else Box(
-                            Modifier.size(38.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape)
+                            Modifier.size(46.dp).background(SwiftColors.Accent.copy(alpha = 0.16f), CircleShape)
                                 .pressScale {
                                     if (busyId != null) return@pressScale
                                     busyId = h.id; message = null
@@ -176,21 +183,22 @@ fun ContentScreen(kind: String) {
                 }
             }
         }
-        Column(Modifier.weight(2f).fillMaxHeight().background(SwiftColors.Card, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("INSTALLED IN $profile", color = SwiftColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-            if (files.isEmpty()) Text("Nothing yet. Tap + on a result to add it.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        else Column(Modifier.weight(1f).fillMaxWidth().background(SwiftColors.Card, RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("INSTALLED IN $profile", color = SwiftColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+            if (files.isEmpty()) Text("Nothing yet. Open Browse and tap + on a result to add it.", color = SwiftColors.TextSecondary, fontSize = 15.sp)
+            message?.let { Text(it, color = SwiftColors.TextSecondary, fontSize = 13.sp) }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(files, key = { it.name }) { f ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Check, null, tint = SwiftColors.Accent, modifier = Modifier.size(16.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(f.name, color = SwiftColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(size(f.size), color = SwiftColors.TextSecondary, fontSize = 11.sp)
+                            Text(f.name, color = SwiftColors.TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(size(f.size), color = SwiftColors.TextSecondary, fontSize = 12.sp)
                         }
                         if (confirm == f.name) Chip("Remove?", true) {
                             try { NativeBridge.contentRemove(dir.path, f.name); files = NativeBridge.contentList(dir.path) } catch (e: Exception) { message = "Couldn't remove: ${e.message}" }
                             confirm = null
-                        } else Box(Modifier.size(32.dp).pressScale { confirm = f.name }, contentAlignment = Alignment.Center) {
+                        } else Box(Modifier.size(42.dp).pressScale { confirm = f.name }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Delete, "Remove ${f.name}", tint = SwiftColors.TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }

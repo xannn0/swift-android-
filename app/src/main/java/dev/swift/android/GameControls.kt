@@ -117,6 +117,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
             out.add(ControlLayout.Spec(id, label, key, mouse, mode, ControlLayout.RECT, cx / w, cy / h, (bh / 2) / baseR, true, 1f, true, menu, bw / bh))
         }
         z("GUI", "GUI", ControlLayout.HIDE_GUI, -1, ControlLayout.TAP, 10000, 0, 2289, 1100)
+        z("MOUSE", "Mouse", ControlLayout.TOGGLE_MOUSE, -1, ControlLayout.TAP, 10000, 1239, 2289, 1100)
         z("ESC", "Esc", 256, -1, ControlLayout.TAP, 0, 0, 2289, 1100)
         z("F3", "F3", 292, -1, ControlLayout.TAP, 1154, 0, 2289, 1100)
         z("F5", "F5", 294, -1, ControlLayout.TAP, 2308, 0, 2289, 1100)
@@ -228,6 +229,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     private fun touchDown(b: Btn) {
         b.pressed = true
         if (b.spec.key == ControlLayout.HIDE_GUI) { guiHidden = !guiHidden; return }
+        if (b.spec.key == ControlLayout.TOGGLE_MOUSE) { layout.mouseSlide = !layout.mouseSlide; layout.save(); invalidate(); return }
         when (b.spec.mode) {
             ControlLayout.HOLD -> send(b.spec, true)
             ControlLayout.TOGGLE -> { b.latched = !b.latched; send(b.spec, b.latched) }
@@ -236,7 +238,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
 
     private fun touchUp(b: Btn) {
         b.pressed = false
-        if (b.spec.key == ControlLayout.HIDE_GUI) return
+        if (b.spec.key == ControlLayout.HIDE_GUI || b.spec.key == ControlLayout.TOGGLE_MOUSE) return
         when (b.spec.mode) {
             ControlLayout.HOLD -> send(b.spec, false)
             ControlLayout.TAP -> { send(b.spec, true); send(b.spec, false) }
@@ -372,7 +374,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
             if (!editMode && !shown(s)) continue
             val dim = editMode && !(s.visible && (s.inGame || s.inMenu))
             val k = if (dim) 0.3f else op * s.opacity
-            val on = b.pressed || b.latched
+            val on = b.pressed || b.latched || (s.key == ControlLayout.TOGGLE_MOUSE && layout.mouseSlide)
             // Zalith's look: flat half-transparent black, grey when pressed, white text.
             fill.color = 0x80000000.toInt(); fill.alpha = (0x80 * k).toInt(); fillOn.color = 0xB3888888.toInt(); fillOn.alpha = (0xB3 * k).toInt()
             line.alpha = (0x33 * k).toInt(); label.alpha = (0xFF * k).toInt()
