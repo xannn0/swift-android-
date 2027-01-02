@@ -51,6 +51,16 @@ private fun size(b: Long) = if (b >= 1_000_000) "%.1f MB".format(b / 1e6) else "
  * Search Modrinth and install into a profile. A profile is an installed game version; each one has its own
  * mods, resourcepacks and shaderpacks folders under instances/<version>/.
  */
+/** The Minecraft version inside a profile id: "1.21.4" as is, "fabric-loader-0.16.10-1.21.4" gives "1.21.4". */
+internal fun mcVersionOf(id: String): String {
+    val plain = Regex("^\\d+(\\.\\d+)+(-(pre|rc)\\d+)?$|^\\d{2}w\\d{2}[a-z]$")
+    if (plain.matches(id)) return id
+    return id.split('-', '_').reversed().firstOrNull { plain.matches(it) } ?: id.substringAfterLast('-')
+}
+
+/** The loader a profile id says it has, or null for a plain version. */
+internal fun loaderOf(id: String): String? = listOf("neoforge", "fabric", "quilt", "forge").firstOrNull { id.lowercase().contains(it) }
+
 @Composable
 fun ContentScreen(kind: String) {
     val ctx = LocalContext.current
@@ -66,7 +76,8 @@ fun ContentScreen(kind: String) {
     val appVersion = remember { Updater.currentVersion(ctx) }
     var profile by rememberSaveable { mutableStateOf(versions.first().id) }
     if (versions.none { it.id == profile }) profile = versions.first().id
-    var loader by remember { mutableStateOf(prefs.contentLoader) }
+    var loader by remember(profile) { mutableStateOf(loaderOf(profile) ?: prefs.contentLoader) }
+    val mc = mcVersionOf(profile)
     var query by rememberSaveable(kind) { mutableStateOf("") }
     var searchTick by remember(kind) { mutableIntStateOf(0) }
     var hits by remember(kind) { mutableStateOf<List<NativeBridge.ContentHit>>(emptyList()) }
@@ -79,13 +90,13 @@ fun ContentScreen(kind: String) {
     var confirm by remember { mutableStateOf<String?>(null) }
     val useLoader = if (kind == "mod") loader else ""
 
-    LaunchedEffect(kind, profile, loader, searchTick) {
+    LaunchedEffect(kind, mc, loader, searchTick) {
         loading = true
         try {
             hits = withContext(Dispatchers.IO) {
-                NativeBridge.contentParseSearch(Http.getModrinth(NativeBridge.contentSearchUrl(query, kind, profile, useLoader, 0), appVersion))
+                NativeBridge.contentParseSearch(Http.getModrinth(NativeBridge.contentSearchUrl(query, kind, mc, useLoader, 0), appVersion))
             }
-            message = if (hits.isEmpty()) "Nothing found for $profile${if (useLoader.isNotEmpty()) " with $useLoader" else ""}." else null
+            message = if (hits.isEmpty()) "Nothing found for Minecraft $mc${if (useLoader.isNotEmpty()) " with $useLoader" else ""}. Try another loader or search word." else null
         } catch (e: Exception) { hits = emptyList(); message = "Couldn't search: ${e.message}" }
         loading = false
     }
@@ -120,7 +131,7 @@ fun ContentScreen(kind: String) {
                 }
                 Chip("Search", false) { searchTick++ }
             }
-            if (kind == "mod") Text("Mods need their loader installed in the version. Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 11.sp)
+            if (kind == "mod") Text("Searching Minecraft $mc for $loader mods. A mod only runs if $loader is installed in this version; Swift can't install loaders yet.", color = SwiftColors.Disabled, fontSize = 11.sp)
             when {
                 loading -> Text("Searching…", color = SwiftColors.TextSecondary, fontSize = 13.sp)
                 message != null -> Text(message!!, color = SwiftColors.TextSecondary, fontSize = 13.sp)
@@ -148,14 +159,14 @@ fun ContentScreen(kind: String) {
                                     scope.launch {
                                         try {
                                             val name = withContext(Dispatchers.IO) {
-                                                val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, profile, useLoader, kind), appVersion)
+                                                val body = Http.getModrinth(NativeBridge.contentVersionsUrl(h.id, mc, useLoader, kind), appVersion)
                                                 val pick = NativeBridge.contentPick(body, kind)
                                                 NativeBridge.contentInstall(kind, pick, dir.path)
                                                 pick.filename
                                             }
                                             files = NativeBridge.contentList(dir.path)
-                                            message = "Installed $name into $profile."
-                                        } catch (e: Exception) { message = "Couldn't install ${h.title}: ${e.message}" }
+                                            message = "Installed $name for Minecraft $mc in $profile."
+                                        } catch (e: Exception) { message = "Couldn't install ${h.title} for Minecraft $mc${if (useLoader.isNotEmpty()) " ($useLoader)" else ""}: ${e.message?.replace("no version for this game version and loader", "it has no release for this version and loader")}" }
                                         busyId = null
                                     }
                                 },

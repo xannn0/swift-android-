@@ -29,6 +29,8 @@ class ControlLayout private constructor(private val ctx: Context) {
     var longPressMs = 380   // how long to hold before attack is held (break blocks)
     var joystick = true     // floating move stick on the left; off = D-pad buttons like Pojav
     var hotbarNative = true // tap Minecraft's own hotbar (like Zalith/Pojav); off = number buttons
+    var mouseSlide = true   // menus: drag moves a pointer and a tap clicks it (touchpad, like Zalith/Pojav); off = the finger is the cursor
+    var pointerSpeed = 1.0f // how far the pointer moves per finger movement in slide mode (0.25 .. 3)
     var gestures = true     // tap to attack, hold to break; off = only the buttons act
 
     private val sp get() = ctx.getSharedPreferences("swift", Context.MODE_PRIVATE)
@@ -46,7 +48,7 @@ class ControlLayout private constructor(private val ctx: Context) {
         val list = buttons
         if (list == null) e.remove("controls_buttons") else e.putString("controls_buttons", buttonsJson(list).toString())
         e.putFloat("controls_opacity", opacity).putFloat("controls_scale", scale).putFloat("controls_sens", sensitivity)
-            .putInt("controls_longpress", longPressMs).putBoolean("controls_joystick", joystick).putBoolean("controls_hotbar", hotbarNative).putBoolean("controls_gestures", gestures).apply()
+            .putInt("controls_longpress", longPressMs).putBoolean("controls_joystick", joystick).putBoolean("controls_hotbar", hotbarNative).putBoolean("controls_slide", mouseSlide).putFloat("controls_pspeed", pointerSpeed).putBoolean("controls_gestures", gestures).apply()
     }
 
     /** The layout as text the player can copy and share. */
@@ -104,6 +106,8 @@ class ControlLayout private constructor(private val ctx: Context) {
             l.gestures = sp.getBoolean("controls_gestures", true)
             l.joystick = sp.getBoolean("controls_joystick", true)
             l.hotbarNative = sp.getBoolean("controls_hotbar", true)
+            l.mouseSlide = sp.getBoolean("controls_slide", true)
+            l.pointerSpeed = sp.getFloat("controls_pspeed", 1f).coerceIn(0.25f, 3f)
             // v0.6.5 replaced the default layout with Zalith's. Layouts saved before that are dropped once, as the player asked.
             if (sp.getInt("controls_ver", 0) < 4) sp.edit().remove("controls_buttons").remove("controls_items").putBoolean("controls_joystick", true).putInt("controls_ver", 4).apply()
             l.joystick = sp.getBoolean("controls_joystick", true)

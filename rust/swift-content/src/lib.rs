@@ -80,14 +80,22 @@ pub fn safe_filename(name: &str, kind: Kind) -> bool {
 }
 
 /// The newest release (or newest of anything if no release exists), and its main file.
+/// If a version's file can't be used (odd name, no hash), the next newest version is tried before giving up.
 pub fn pick(json: &str, kind: Kind) -> Result<Pick> {
     let vs: Vec<Ver> = serde_json::from_str(json).map_err(|e| bad(format!("version list: {e}")))?;
-    let v = vs.iter().find(|v| v.version_type == "release").or_else(|| vs.first()).ok_or_else(|| bad("no version for this game version and loader"))?;
-    let f = v.files.iter().find(|f| f.primary).or_else(|| v.files.first()).ok_or_else(|| bad("version has no files"))?;
-    if !f.url.starts_with(CDN) { return Err(bad("file is not hosted on Modrinth's CDN")); }
-    if !safe_filename(&f.filename, kind) { return Err(bad(format!("unexpected file name {:?}", f.filename))); }
-    if f.hashes.sha512.len() != 128 { return Err(bad("file has no SHA-512 to check")); }
-    Ok(Pick { version_name: v.name.clone(), url: f.url.clone(), filename: f.filename.clone(), sha512: f.hashes.sha512.clone(), size: f.size })
+    if vs.is_empty() { return Err(bad("no version for this game version and loader")); }
+    let ordered = vs.iter().filter(|v| v.version_type == "release").chain(vs.iter().filter(|v| v.version_type != "release"));
+    let mut last = bad("version has no files");
+    for v in ordered {
+        let Some(f) = v.files.iter().find(|f| f.primary).or_else(|| v.files.first()) else { continue };
+        // A file that is not from Modrinth or has a bad name is never skipped past: that is a reason to stop.
+        if !f.url.starts_with(CDN) { return Err(bad("file is not hosted on Modrinth's CDN")); }
+        if !safe_filename(&f.filename, kind) { return Err(bad(format!("unexpected file name {:?}", f.filename))); }
+        // A version with no hash to check is skipped; the next newest one is tried.
+        if f.hashes.sha512.len() != 128 { last = bad("file has no SHA-512 to check"); continue; }
+        return Ok(Pick { version_name: v.name.clone(), url: f.url.clone(), filename: f.filename.clone(), sha512: f.hashes.sha512.clone(), size: f.size });
+    }
+    Err(last)
 }
 
 /// Download one picked file into `dir/<filename>` after checking it. Nothing is left behind on failure.

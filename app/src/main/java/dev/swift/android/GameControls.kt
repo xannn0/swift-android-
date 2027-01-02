@@ -58,11 +58,28 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
     private var holdingAttack = false
     private var guiHidden = false
     private var curX = -1f; private var curY = -1f
+    private var pointerHeld = false     // a long press is holding the left button down
+    private var wasGrabbing = false
+    private val clickUp = Runnable { GameBridge.button(0, false) }
+    // When the game lets go of the mouse (a menu opens), the pointer returns to the middle, as in Zalith.
+    private val grabWatch = object : Runnable {
+        override fun run() {
+            val g = GameBridge.grabbing
+            if (wasGrabbing && !g && width > 0) { curX = width / 2f; curY = height / 2f; GameBridge.cursor(curX.toDouble(), curY.toDouble()); invalidate() }
+            wasGrabbing = g
+            ui.postDelayed(this, 100)
+        }
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); ui.post(grabWatch) }
+    private fun sendPointer() { GameBridge.cursor(curX.toDouble(), curY.toDouble()) }
     private val ptr = android.graphics.Path()
     private val ptrFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
     private val ptrLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0xFF000000.toInt() }
     private var grabbedAtDown = false
-    private val longPress = Runnable { if (lookPointer >= 0 && !moved && grabbedAtDown) { holdingAttack = true; GameBridge.button(0, true) } }
+    private val longPress = Runnable {
+        if (lookPointer >= 0 && !moved && grabbedAtDown) { holdingAttack = true; GameBridge.button(0, true) }
+        else if (lookPointer >= 0 && !moved && !grabbedAtDown && layout.mouseSlide) { pointerHeld = true; GameBridge.button(0, true) }
+    }
 
     // Minecraft's hotbar: an invisible box over the real one. Tap a slot to select it, hold to drop, double tap to swap hands.
     private var hotbarPointer = -1
@@ -78,7 +95,7 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
 
     private val baseR get() = 26f * d
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { ensureButtons(); layoutButtons(); resetStick() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { ensureButtons(); layoutButtons(); resetStick(); if (curX < 0 && !editMode) { curX = w / 2f; curY = h / 2f } }
 
     private fun resetStick() {
         val sz = 0.3417f * height
@@ -269,7 +286,14 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                     lookPointer = id; lastX = x; lastY = y; downX = x; downY = y; downTime = SystemClock.uptimeMillis(); moved = false
                     grabbedAtDown = GameBridge.grabbing
                     if (grabbedAtDown && layout.gestures) ui.postDelayed(longPress, layout.longPressMs.toLong())
-                    else if (!grabbedAtDown) { curX = x; curY = y; GameBridge.cursor(x.toDouble(), y.toDouble()); GameBridge.button(0, true) }
+                    else if (!grabbedAtDown) {
+                        if (layout.mouseSlide) {
+                            if (curX < 0) { curX = width / 2f; curY = height / 2f }
+                            sendPointer()
+                            // Holding still presses and holds the button, so items and sliders can be dragged.
+                            ui.postDelayed(longPress, layout.longPressMs.toLong())
+                        } else { curX = x; curY = y; GameBridge.cursor(x.toDouble(), y.toDouble()); GameBridge.button(0, true) }
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
@@ -287,6 +311,14 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                         if (abs(x - downX) > 10 * d || abs(y - downY) > 10 * d) moved = true
                         if (moved && !holdingAttack) ui.removeCallbacks(longPress)
                         GameBridge.moveCursor((x - lastX) * sensitivity, (y - lastY) * sensitivity)
+                    } else if (layout.mouseSlide) {
+                        if (abs(x - downX) > 10 * d || abs(y - downY) > 10 * d) moved = true
+                        if (moved && !pointerHeld) ui.removeCallbacks(longPress)
+                        if (moved || pointerHeld) {
+                            curX = (curX + (x - lastX) * layout.pointerSpeed).coerceIn(0f, width.toFloat())
+                            curY = (curY + (y - lastY) * layout.pointerSpeed).coerceIn(0f, height.toFloat())
+                            sendPointer()
+                        }
                     } else { curX = x; curY = y; GameBridge.cursor(x.toDouble(), y.toDouble()) }
                     lastX = x; lastY = y
                 }
@@ -298,7 +330,11 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
                 if (id == hotbarPointer) { ui.removeCallbacks(hotbarLong); hotbarPointer = -1 }
                 if (id == lookPointer) {
                     ui.removeCallbacks(longPress)
-                    if (!grabbedAtDown) { GameBridge.cursor(e.getX(idx).toDouble(), e.getY(idx).toDouble()); GameBridge.button(0, false) }
+                    if (!grabbedAtDown && layout.mouseSlide) {
+                        if (pointerHeld) { pointerHeld = false; GameBridge.button(0, false) }
+                        else if (!moved && SystemClock.uptimeMillis() - downTime < 400) { sendPointer(); GameBridge.button(0, true); ui.postDelayed(clickUp, 40) }  // a tap clicks where the pointer is
+                    }
+                    else if (!grabbedAtDown) { GameBridge.cursor(e.getX(idx).toDouble(), e.getY(idx).toDouble()); GameBridge.button(0, false) }
                     else if (holdingAttack) { holdingAttack = false; GameBridge.button(0, false) }
                     else if (layout.gestures && !moved && SystemClock.uptimeMillis() - downTime < 300) { GameBridge.button(0, true); GameBridge.button(0, false) }
                     lookPointer = -1
@@ -354,5 +390,5 @@ class GameControls(ctx: Context, private val editMode: Boolean = false) : View(c
         }
     }
 
-    override fun onDetachedFromWindow() { ui.removeCallbacks(longPress); ui.removeCallbacks(hotbarLong); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { ui.removeCallbacks(grabWatch); ui.removeCallbacks(clickUp); ui.removeCallbacks(longPress); ui.removeCallbacks(hotbarLong); super.onDetachedFromWindow() }
 }

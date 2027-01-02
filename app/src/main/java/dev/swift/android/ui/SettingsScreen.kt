@@ -194,8 +194,10 @@ private fun ControlsSettings() {
     var gestures by remember { mutableStateOf(layout.gestures) }
     var joystick by remember { mutableStateOf(layout.joystick) }
     var hotbarNative by remember { mutableStateOf(layout.hotbarNative) }
+    var slide by remember { mutableStateOf(layout.mouseSlide) }
+    var pspeed by remember { mutableFloatStateOf(layout.pointerSpeed) }
     val colors = SliderDefaults.colors(thumbColor = SwiftColors.Accent, activeTrackColor = SwiftColors.Accent)
-    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.longPressMs = longPress.toInt(); layout.gestures = gestures; layout.joystick = joystick; layout.hotbarNative = hotbarNative; layout.save() }
+    fun commit() { layout.opacity = opacity; layout.scale = size; layout.sensitivity = sens; layout.longPressMs = longPress.toInt(); layout.gestures = gestures; layout.joystick = joystick; layout.hotbarNative = hotbarNative; layout.mouseSlide = slide; layout.pointerSpeed = pspeed; layout.save() }
 
     SwiftCard(Modifier.fillMaxWidth(), title = "BUTTON LAYOUT") {
         Text("Build your own layout: drag buttons, add new ones, choose which key or mouse button each sends, and set it to hold, tap or toggle.", color = SwiftColors.TextSecondary, fontSize = 13.sp)
@@ -219,6 +221,19 @@ private fun ControlsSettings() {
         KeyValue("Look sensitivity", "%.1f".format(sens))
         Slider(value = sens, onValueChange = { sens = it }, onValueChangeFinished = { commit() }, valueRange = 0.4f..4f, colors = colors)
         Text("How far the view turns when you drag. Takes effect the next time you start the game.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+    }
+    SwiftCard(Modifier.fillMaxWidth(), title = "MOUSE IN MENUS") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Touchpad pointer", color = SwiftColors.TextPrimary, fontSize = 14.sp)
+                Text(if (slide) "Drag moves the pointer, tap clicks where it is, hold to press and drag. Like Zalith and Pojav." else "The pointer jumps to your finger and a touch clicks there.", color = SwiftColors.TextSecondary, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(checked = slide, onCheckedChange = { slide = it; commit() })
+        }
+        if (slide) {
+            KeyValue("Pointer speed", "${(pspeed * 100).toInt()}%")
+            Slider(value = pspeed, onValueChange = { pspeed = it }, onValueChangeFinished = { commit() }, valueRange = 0.25f..3f, colors = colors)
+        }
     }
     SwiftCard(Modifier.fillMaxWidth(), title = "HOTBAR") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
